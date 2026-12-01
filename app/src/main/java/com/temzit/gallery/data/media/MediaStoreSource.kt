@@ -178,7 +178,8 @@ class MediaStoreSource @Inject constructor(
             MediaStore.Files.FileColumns.BUCKET_ID,
             MediaStore.Files.FileColumns.BUCKET_DISPLAY_NAME,
             MediaStore.Files.FileColumns.MEDIA_TYPE,
-            MediaStore.Files.FileColumns.DATE_TAKEN
+            MediaStore.Files.FileColumns.DATE_TAKEN,
+            MediaStore.Files.FileColumns.DATE_ADDED
         )
         val selection = "(media_type = ? OR media_type = ?)"
         val args = arrayOf(
@@ -193,27 +194,41 @@ class MediaStoreSource @Inject constructor(
             val nIx = c.getColumnIndexOrThrow(MediaStore.Files.FileColumns.BUCKET_DISPLAY_NAME)
             val mIx = c.getColumnIndexOrThrow(MediaStore.Files.FileColumns.MEDIA_TYPE)
             val dIx = c.getColumnIndexOrThrow(MediaStore.Files.FileColumns.DATE_TAKEN)
+            val aIx = c.getColumnIndexOrThrow(MediaStore.Files.FileColumns.DATE_ADDED)
             while (c.moveToNext()) {
                 val bucket = c.getLong(bIx)
                 val type = if (c.getInt(mIx) == MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO)
                     MediaType.VIDEO else MediaType.IMAGE
-                val taken = c.getLong(dIx)
+                // Same ordering as the photo grid: DATE_TAKEN, else DATE_ADDED. Items without
+                // DATE_TAKEN (screenshots, downloads, saved copies) must still count as newest.
+                var taken = c.getLong(dIx)
+                if (taken <= 0L) taken = c.getLong(aIx) * 1000L
                 val acc = map.getOrPut(bucket) {
-                    Acc(0, -1L, 0L, MediaType.IMAGE, c.getString(nIx) ?: "")
+                    Acc(0, Long.MIN_VALUE, 0L, MediaType.IMAGE, c.getString(nIx) ?: "")
                 }
                 acc.count++
-                if (taken >= acc.latest) {
+                val rowId = c.getLong(idIx)
+                if (taken > acc.latest || (taken == acc.latest && rowId > acc.coverId)) {
                     acc.latest = taken
-                    acc.coverId = c.getLong(idIx)
+                    acc.coverId = rowId
                     acc.coverType = type
                 }
             }
         }
-        map.entries.map { (bucket, acc) ->
+        // Folders sharing a display name are merged into one row later; give every bucket of such a
+        // group the newest cover of the whole group.
+        val newestByName = HashMap<String, Acc>()
+        for ((bucket, acc) in map) {
+            val key = acc.name.ifBlank { bucket.toString() }.lowercase()
+            val best = newestByName[key]
+            if (best == null || acc.latest > best.latest || (acc.latest == best.latest && acc.coverId > best.coverId)) newestByName[key] = acc
+        }
+        map.entries.map { (bucket, own) ->
+            val acc = newestByName[own.name.ifBlank { bucket.toString() }.lowercase()]?.let { own.copy(latest = it.latest, coverId = it.coverId, coverType = it.coverType) } ?: own
             FolderInfo(
                 bucketId = bucket,
-                name = acc.name.ifBlank { bucket.toString() },
-                count = acc.count,
+                name = own.name.ifBlank { bucket.toString() },
+                count = own.count,
                 coverUri = if (acc.coverId != 0L) itemUri(acc.coverId, acc.coverType) else null,
                 coverIsVideo = acc.coverType == MediaType.VIDEO
             )
