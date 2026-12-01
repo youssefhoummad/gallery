@@ -13,3 +13,6 @@ build/
 *.iml
 
 .kotlin/
+lfw/
+ci/faces/
+__pycache__/

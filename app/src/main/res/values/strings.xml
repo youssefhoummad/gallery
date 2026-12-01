@@ -73,4 +73,14 @@
 <string name="intro_next">التالي</string>
 <string name="intro_start">ابدأ</string>
 <string name="intro_replay">دليل الاستخدام</string>
+    <string name="menu_people">الأشخاص</string>
+    <string name="people_title">الأشخاص</string>
+    <string name="people_scanning">جارٍ البحث عن الوجوه… %1$d من %2$d</string>
+    <string name="people_failed">تعذر فحص الوجوه على هذا الجهاز</string>
+    <string name="people_empty">لا توجد مجموعات أشخاص بعد</string>
+    <string name="people_empty_scanning">جارٍ تجميع الوجوه، ستظهر المجموعات هنا</string>
+    <string name="people_unnamed">بدون اسم</string>
+    <string name="people_photos">%1$d صورة</string>
+    <string name="people_rename">تسمية</string>
+    <string name="people_name_hint">اسم الشخص</string>
 </resources>

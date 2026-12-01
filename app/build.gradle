@@ -13,9 +13,10 @@ android {
         applicationId "com.temzit.gallery"
         minSdk 24
         targetSdk 35
-        versionCode 56
-        versionName "1.55"
+        versionCode 57
+        versionName "1.56"
         resConfigs "ar", "en"
+        ndk { abiFilters "arm64-v8a", "armeabi-v7a", "x86_64" }
     }
 
     signingConfigs {
@@ -45,6 +46,8 @@ android {
     }
     kotlin { jvmToolchain(17) }
     buildFeatures { viewBinding true }
+    androidResources { noCompress 'ort' }
+    packaging { jniLibs { useLegacyPackaging = true } }
     testOptions { unitTests.includeAndroidResources = true }
 
 }
@@ -74,6 +77,8 @@ dependencies {
 
     implementation 'androidx.media3:media3-exoplayer:1.5.1'
     implementation 'androidx.media3:media3-ui:1.5.1'
+
+    implementation 'com.microsoft.onnxruntime:onnxruntime-mobile:1.18.0'
 
     implementation 'androidx.room:room-runtime:2.6.1'
     implementation 'androidx.room:room-ktx:2.6.1'

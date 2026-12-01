@@ -73,4 +73,14 @@
 <string name="intro_next">Next</string>
 <string name="intro_start">Get started</string>
 <string name="intro_replay">Welcome guide</string>
+    <string name="menu_people">People</string>
+    <string name="people_title">People</string>
+    <string name="people_scanning">Finding faces… %1$d of %2$d</string>
+    <string name="people_failed">Face scanning is not available on this device</string>
+    <string name="people_empty">No people groups yet</string>
+    <string name="people_empty_scanning">Grouping faces, groups will appear here</string>
+    <string name="people_unnamed">Unnamed</string>
+    <string name="people_photos">%1$d photos</string>
+    <string name="people_rename">Name</string>
+    <string name="people_name_hint">Person name</string>
 </resources>

@@ -1,2 +1,4 @@
 -keep class com.almaared.data.db.** { *; }
 -dontwarn org.checkerframework.**
+-keep class ai.onnxruntime.** { *; }
+-dontwarn ai.onnxruntime.**

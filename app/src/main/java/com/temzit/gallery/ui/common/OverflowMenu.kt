@@ -16,6 +16,7 @@ object OverflowMenu {
         val menu = PopupMenu(context, anchor)
         val api30 = android.os.Build.VERSION.SDK_INT >= 30
         if (api30) menu.menu.add(0, 1, 0, R.string.menu_trash)
+        if (com.temzit.gallery.faces.FaceFeature.ENABLED) menu.menu.add(0, 6, 0, R.string.menu_people)
         menu.menu.add(0, 2, 1, R.string.menu_settings)
         menu.menu.add(0, 3, 2, R.string.menu_about)
         menu.menu.add(0, 4, 3, R.string.menu_language)
@@ -27,6 +28,7 @@ object OverflowMenu {
                 2 -> context.startActivity(
                     Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))
                 )
+                6 -> context.startActivity(Intent(context, com.temzit.gallery.faces.ui.PeopleActivity::class.java))
                 3 -> about(context)
                 4 -> language(context)
                 5 -> context.startActivity(Intent(context, com.temzit.gallery.ui.main.WelcomeActivity::class.java))

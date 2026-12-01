@@ -7,6 +7,7 @@ import dagger.hilt.android.HiltAndroidApp
 class App : Application() {
     override fun onCreate() {
         super.onCreate()
+        com.temzit.gallery.faces.FaceScanner.resumeIfEnabled(this)
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
             override fun onActivityCreated(activity: android.app.Activity, state: android.os.Bundle?) {
                 activity.requestedOrientation = if (activity.resources.configuration.smallestScreenWidthDp >= 600)
