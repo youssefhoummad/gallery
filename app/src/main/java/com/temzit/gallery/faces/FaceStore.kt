@@ -63,8 +63,8 @@ class FaceStore(context: Context) : SQLiteOpenHelper(context.applicationContext,
         val out = ArrayList<PersonRow>()
         val sql = "SELECT p.id, p.name, COUNT(DISTINCT f.media_id) AS n, " +
             "(SELECT thumb FROM faces WHERE person_id = p.id ORDER BY score DESC, id LIMIT 1) " +
-            "FROM persons p JOIN faces f ON f.person_id = p.id GROUP BY p.id HAVING n >= ? ORDER BY n DESC, p.id"
-        readableDatabase.rawQuery(sql, arrayOf(minPhotos.toString())).use {
+            "FROM persons p JOIN faces f ON f.person_id = p.id GROUP BY p.id HAVING n >= ${minPhotos.toInt()} ORDER BY n DESC, p.id"
+        readableDatabase.rawQuery(sql, null).use {
             while (it.moveToNext()) out.add(PersonRow(it.getLong(0), it.getString(1), it.getInt(2), it.getBlob(3)))
         }
         return out
