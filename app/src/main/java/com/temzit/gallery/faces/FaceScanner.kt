@@ -69,6 +69,7 @@ object FaceScanner {
                 return@launch
             }
             state.value = state.value.copy(running = false)
+            android.util.Log.i("FaceScanner", "scan done faces=${store(app).faceCount()} people=${store(app).people().size}")
         }
     }
 
@@ -135,6 +136,7 @@ object FaceScanner {
             val sim = dot / sqrt(n.coerceAtLeast(1e-9f))
             if (sim > bestSim) { bestSim = sim; best = pid }
         }
+        android.util.Log.i("FaceScanner", "assign bestSim=$bestSim best=$best persons=${cent.size} e0=${e[0]} e1=${e[1]}")
         if (best != -1L && bestSim >= ASSIGN_COSINE) {
             val c = cent[best]!!
             for (i in e.indices) c.first[i] += e[i]
