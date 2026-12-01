@@ -18,6 +18,8 @@ object OverflowMenu {
         if (api30) menu.menu.add(0, 1, 0, R.string.menu_trash)
         menu.menu.add(0, 2, 1, R.string.menu_settings)
         menu.menu.add(0, 3, 2, R.string.menu_about)
+        menu.menu.add(0, 4, 3, R.string.menu_language)
+        menu.menu.add(0, 5, 4, R.string.intro_replay)
         menu.setOnMenuItemClickListener {
             when (it.itemId) {
                 1 -> context.startActivity(Intent(context, TrashActivity::class.java))
@@ -26,10 +28,23 @@ object OverflowMenu {
                     Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))
                 )
                 3 -> about(context)
+                4 -> language(context)
+                5 -> context.startActivity(Intent(context, com.temzit.gallery.ui.main.WelcomeActivity::class.java))
             }
             true
         }
         menu.show()
+    }
+
+    private fun language(context: Context) {
+        val tags = arrayOf("", "ar", "en")
+        val selected = androidx.appcompat.app.AppCompatDelegate.getApplicationLocales().toLanguageTags()
+        MaterialAlertDialogBuilder(context)
+            .setTitle(R.string.menu_language)
+            .setSingleChoiceItems(arrayOf(context.getString(R.string.language_system), context.getString(R.string.language_arabic), context.getString(R.string.language_english)), tags.indexOf(selected).coerceAtLeast(0)) { dialog, which ->
+                dialog.dismiss()
+                androidx.appcompat.app.AppCompatDelegate.setApplicationLocales(androidx.core.os.LocaleListCompat.forLanguageTags(tags[which]))
+            }.setNegativeButton(R.string.cancel, null).show()
     }
 
     private fun about(context: Context) {

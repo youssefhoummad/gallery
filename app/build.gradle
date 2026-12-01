@@ -13,8 +13,8 @@ android {
         applicationId "com.temzit.gallery"
         minSdk 24
         targetSdk 35
-        versionCode 52
-        versionName "1.51"
+        versionCode 53
+        versionName "1.52"
         resConfigs "ar", "en"
     }
 
@@ -45,9 +45,15 @@ android {
     }
     kotlin { jvmToolchain(17) }
     buildFeatures { viewBinding true }
+    testOptions { unitTests.includeAndroidResources = true }
+
 }
 
 dependencies {
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.robolectric:robolectric:4.14.1'
+    testImplementation 'androidx.test:core:1.6.1'
+
     implementation 'androidx.core:core-ktx:1.15.0'
     implementation 'androidx.appcompat:appcompat:1.7.0'
     implementation 'com.google.android.material:material:1.12.0'
@@ -76,3 +82,5 @@ dependencies {
     implementation 'com.google.dagger:hilt-android:2.52'
     ksp 'com.google.dagger:hilt-android-compiler:2.52'
 }
+
+tasks.withType(Test).configureEach { maxHeapSize = "600m" }

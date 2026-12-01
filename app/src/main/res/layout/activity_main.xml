@@ -17,7 +17,7 @@
         android:layout_gravity="bottom"
         android:orientation="horizontal"
         android:gravity="center_vertical"
-        android:layoutDirection="ltr"
+        android:layoutDirection="locale"
         android:clipChildren="false"
         android:clipToPadding="false"
         android:paddingHorizontal="16dp"

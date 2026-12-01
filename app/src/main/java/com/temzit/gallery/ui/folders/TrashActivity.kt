@@ -88,7 +88,9 @@ class TrashActivity : AppCompatActivity() {
             }
         )
         val recycler = findViewById<RecyclerView>(R.id.recycler)
-        recycler.layoutManager = GridLayoutManager(this, 3)
+        val grid = GridLayoutManager(this, 3)
+        recycler.layoutManager = grid
+        com.temzit.gallery.ui.common.AdaptiveGrid.bind(recycler, grid)
         recycler.adapter = adapter
         recycler.addOnItemTouchListener(object : RecyclerView.OnItemTouchListener {
             override fun onInterceptTouchEvent(rv: RecyclerView, e: android.view.MotionEvent): Boolean {
@@ -179,7 +181,7 @@ class TrashActivity : AppCompatActivity() {
             RecyclerView.ViewHolder(root)
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
-            val size = parent.width / 3
+            val size = parent.width / ((parent as RecyclerView).layoutManager as GridLayoutManager).spanCount
             val ctx = parent.context
             val root = FrameLayout(ctx).apply { layoutParams = ViewGroup.LayoutParams(size, size) }
             val img = ImageView(ctx).apply {
@@ -209,6 +211,13 @@ class TrashActivity : AppCompatActivity() {
 
         override fun onBindViewHolder(h: VH, position: Int) {
             val item = data[position]
+            val parent = h.root.parent as? RecyclerView
+            val columns = (parent?.layoutManager as? GridLayoutManager)?.spanCount ?: 3
+            val side = (parent?.width ?: h.root.width) / columns
+            if (side > 0 && h.root.layoutParams.width != side) {
+                h.root.layoutParams = h.root.layoutParams.apply { width = side; height = side }
+                h.image.layoutParams = h.image.layoutParams.apply { width = side - 2; height = side - 2 }
+            }
             ThumbnailLoader.load(h.image, item.uri)
             val on = item.id in sel
             h.check.visibility = if (on) View.VISIBLE else View.GONE

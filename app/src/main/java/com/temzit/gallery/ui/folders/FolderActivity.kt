@@ -91,6 +91,8 @@ class FolderActivity : AppCompatActivity() {
                     grid.spanCount else 1
         }
         recycler.layoutManager = grid
+        var tileDp = 120
+        com.temzit.gallery.ui.common.AdaptiveGrid.bind(recycler, grid, { tileDp }) { adapter.spanCount = it }
         recycler.setHasFixedSize(true)
         recycler.setItemViewCacheSize(24)
         recycler.adapter = adapter
@@ -174,7 +176,8 @@ class FolderActivity : AppCompatActivity() {
                 .show()
         }
         findViewById<ImageButton>(R.id.btn_view).setOnClickListener {
-            val next = when (grid.spanCount) { 3 -> 4; 4 -> 2; else -> 3 }
+            tileDp = when (tileDp) { 120 -> 90; 90 -> 180; else -> 120 }
+            val next = com.temzit.gallery.ui.common.AdaptiveGrid.columns(recycler.width / resources.displayMetrics.density, tileDp)
             grid.spanCount = next
             adapter.spanCount = next
             adapter.notifyDataSetChanged()

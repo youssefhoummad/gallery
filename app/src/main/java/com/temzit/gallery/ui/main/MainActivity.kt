@@ -53,6 +53,11 @@ class MainActivity : AppCompatActivity(), SearchBarHost {
     @SuppressLint("RtlHardcoded")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (!getSharedPreferences("welcome", MODE_PRIVATE).getBoolean("onboarding_done", false)) {
+            startActivity(android.content.Intent(this, WelcomeActivity::class.java))
+            finish()
+            return
+        }
         setContentView(R.layout.activity_main)
 
         tabs = listOf(
@@ -159,13 +164,29 @@ class MainActivity : AppCompatActivity(), SearchBarHost {
         val row = findViewById<android.widget.FrameLayout>(R.id.tab_row) ?: return
         val w = row.width - row.paddingLeft - row.paddingRight
         if (w <= 0 || tabViews.size != 3) return
-        val photosW = tabViews[0].width
-        val foldersW = tabViews[1].width
-        val videosW = tabViews[2].width
-        val g = (w - photosW - foldersW - videosW) / 2f
-        tabViews[0].x = (row.paddingLeft + w - photosW).toFloat()
-        tabViews[2].x = row.paddingLeft.toFloat()
-        tabViews[1].x = row.paddingLeft + videosW + g
+        val rail = resources.getBoolean(R.bool.navigation_rail)
+        val rtl = resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL
+        var cursor = row.paddingLeft.toFloat()
+        val widths = tabViews.sumOf { it.width }
+        val gap = ((w - widths) / 2f).coerceAtLeast(0f)
+        val ordered = if (rtl && !rail) tabViews.reversed() else tabViews
+        ordered.forEachIndexed { index, tab ->
+            if (rail) {
+                val lp = tab.layoutParams as android.widget.FrameLayout.LayoutParams
+                val desiredGravity = android.view.Gravity.TOP or android.view.Gravity.LEFT
+                val desiredHeight = (80 * resources.displayMetrics.density).toInt()
+                if (lp.gravity != desiredGravity || lp.height != desiredHeight) {
+                    lp.gravity = desiredGravity
+                    lp.height = desiredHeight
+                    tab.layoutParams = lp
+                }
+                tab.x = (row.width - tab.width) / 2f
+                tab.y = index * (row.height / 3f)
+            } else {
+                tab.x = cursor
+                cursor += tab.width + gap
+            }
+        }
         // Keep the pill glued to the active tab on layout changes (rotation,
         // font scale) when no slide animation is running.
         if (pillPlaced && pillAnimator?.isRunning != true) {
@@ -262,6 +283,7 @@ class MainActivity : AppCompatActivity(), SearchBarHost {
 
     override fun onStart() {
         super.onStart()
+        if (isFinishing) return
         contentResolver.registerContentObserver(MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL), true, observer)
         contentResolver.registerContentObserver(MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL), true, observer)
         repository.notifyChanged()
@@ -271,7 +293,7 @@ class MainActivity : AppCompatActivity(), SearchBarHost {
     }
 
     override fun onStop() {
-        contentResolver.unregisterContentObserver(observer)
+        if (getSharedPreferences("welcome", MODE_PRIVATE).getBoolean("onboarding_done", false)) contentResolver.unregisterContentObserver(observer)
         super.onStop()
     }
 }

@@ -59,4 +59,18 @@
     <string name="about_version">الإصدار %1$s</string>
     <string name="about_body">لا يوجد تتبع. يعمل بدون إنترنت.</string>
     <string name="ok">حسنًا</string>
+    <string name="menu_language">اللغة</string>
+    <string name="language_system">لغة الجهاز</string>
+    <string name="language_arabic">العربية</string>
+    <string name="language_english">English</string>
+<string name="intro_title_1">صورك في مكان واحد</string>
+<string name="intro_body_1">تصفّح الصور والفيديوهات، وافتح المجلدات بسرعة.</string>
+<string name="intro_title_2">اعثر على ما تريد</string>
+<string name="intro_body_2">ابحث بالاسم أو التاريخ، وغيّر ترتيب الصور وحجم الشبكة.</string>
+<string name="intro_title_3">خصوصيتك أولاً</string>
+<string name="intro_body_3">يعمل المعرض دون إنترنت أو تتبّع. امنحه إذن الصور والفيديوهات من الشاشة التالية لتصفح ملفاتك.</string>
+<string name="intro_skip">تخطي</string>
+<string name="intro_next">التالي</string>
+<string name="intro_start">ابدأ</string>
+<string name="intro_replay">دليل الاستخدام</string>
 </resources>

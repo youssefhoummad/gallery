@@ -99,7 +99,7 @@ class PhotosAdapter(
 
     inner class HeaderHolder(view: View) : RecyclerView.ViewHolder(view) {
         fun bind(header: MediaListItem.Header) {
-            (itemView as TextView).text = header.label
+            (itemView as TextView).text = com.temzit.gallery.util.formatDay(header.dayStart)
         }
     }
 

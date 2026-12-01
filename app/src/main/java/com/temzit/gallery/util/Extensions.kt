@@ -26,23 +26,28 @@ fun dayStart(ms: Long): Long {
     return cal.timeInMillis
 }
 
-fun formatDay(ms: Long): String {
+fun appLocale(): Locale {
+    val requested = androidx.appcompat.app.AppCompatDelegate.getApplicationLocales()[0] ?: Locale.getDefault()
+    return if (requested.language == "en") Locale.ENGLISH else Locale("ar")
+}
+
+fun formatDay(ms: Long, locale: Locale = appLocale()): String {
     val today = dayStart(System.currentTimeMillis())
-    val day = dayStart(ms)
-    return when (day) {
-        today -> "اليوم"
-        today - 24L * 60 * 60 * 1000 -> "أمس"
-        else -> SimpleDateFormat("d MMMM yyyy", Locale("ar")).format(Date(day)).toWesternDigits()
+    val yesterday = Calendar.getInstance().apply { timeInMillis = today; add(Calendar.DAY_OF_YEAR, -1) }.timeInMillis
+    val ar = locale.language == "ar"
+    return when (val day = dayStart(ms)) {
+        today -> if (ar) "اليوم" else "Today"
+        yesterday -> if (ar) "أمس" else "Yesterday"
+        else -> SimpleDateFormat("d MMMM yyyy", locale).format(Date(day)).toWesternDigits()
     }
 }
 
-fun formatDateTime(ms: Long): String =
-    SimpleDateFormat("d MMMM yyyy، h:mm a", Locale("ar")).format(Date(ms)).toWesternDigits()
+fun formatDateTime(ms: Long, locale: Locale = appLocale()): String =
+    SimpleDateFormat(if (locale.language == "ar") "d MMMM yyyy، h:mm a" else "d MMMM yyyy, h:mm a", locale).format(Date(ms)).toWesternDigits()
 
-fun formatSize(bytes: Long): String {
-    if (bytes <= 0) return "0 \u0628"
-    val units = arrayOf("\u0628", "\u0643.\u0628", "\u0645.\u0628", "\u062c.\u0628")
-    var v = bytes.toDouble()
+fun formatSize(bytes: Long, locale: Locale = appLocale()): String {
+    val units = if (locale.language == "ar") arrayOf("ب", "ك.ب", "م.ب", "ج.ب") else arrayOf("B", "KB", "MB", "GB")
+    var v = bytes.coerceAtLeast(0).toDouble()
     var i = 0
     while (v >= 1024 && i < units.lastIndex) { v /= 1024; i++ }
     return String.format(Locale.US, if (i == 0) "%.0f %s" else "%.1f %s", v, units[i])

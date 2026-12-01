@@ -18,13 +18,19 @@
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
+        android:resizeableActivity="true"
+        android:localeConfig="@xml/locales_config"
         android:requestLegacyExternalStorage="true"
         android:theme="@style/Theme.Almaared"
         tools:targetApi="35">
 
+        <service android:name="androidx.appcompat.app.AppLocalesMetadataHolderService" android:enabled="false" android:exported="false">
+            <meta-data android:name="autoStoreLocales" android:value="true" />
+        </service>
+        <activity android:name=".ui.main.WelcomeActivity" android:exported="false" />
         <activity android:name=".ui.main.MainActivity"
+            android:screenOrientation="unspecified"
             android:windowSoftInputMode="adjustResize"
-            android:screenOrientation="portrait"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -33,17 +39,17 @@
         </activity>
 
         <activity android:name=".ui.folders.FolderActivity"
+            android:screenOrientation="unspecified"
             android:windowSoftInputMode="adjustResize"
-            android:screenOrientation="portrait"
             android:exported="false" />
         <activity android:name=".ui.folders.TrashActivity"
-            android:screenOrientation="portrait"
+            android:screenOrientation="unspecified"
             android:exported="false" />
         <activity android:name=".ui.viewer.ViewerActivity"
             android:theme="@style/Theme.Almaared.Viewer"
+            android:screenOrientation="unspecified"
             android:windowSoftInputMode="adjustResize"
             android:exported="true"
-            android:screenOrientation="fullSensor"
             android:configChanges="orientation|screenSize|keyboardHidden">
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
@@ -63,7 +69,7 @@
         </activity>
         <activity android:name=".ui.editor.EditorActivity"
             android:theme="@style/Theme.Almaared.Viewer"
-            android:screenOrientation="portrait"
+            android:screenOrientation="unspecified"
             android:exported="false" />
     </application>
 </manifest>

@@ -59,4 +59,18 @@
     <string name="about_version">Version %1$s</string>
     <string name="about_body">No tracking. Works offline.</string>
     <string name="ok">OK</string>
+    <string name="menu_language">Language</string>
+    <string name="language_system">System default</string>
+    <string name="language_arabic">العربية</string>
+    <string name="language_english">English</string>
+<string name="intro_title_1">Your photos together</string>
+<string name="intro_body_1">Browse photos and videos, and open folders quickly.</string>
+<string name="intro_title_2">Find what you need</string>
+<string name="intro_body_2">Search by name or date, and change the sort order and grid size.</string>
+<string name="intro_title_3">Private by design</string>
+<string name="intro_body_3">Gallery works offline without tracking. On the next screen, allow access to photos and videos to browse your files.</string>
+<string name="intro_skip">Skip</string>
+<string name="intro_next">Next</string>
+<string name="intro_start">Get started</string>
+<string name="intro_replay">Welcome guide</string>
 </resources>

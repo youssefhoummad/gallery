@@ -42,7 +42,7 @@ class FoldersFragment : Fragment(R.layout.fragment_folders), SearchToggle {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         albums = arguments?.getBoolean("albums") == true
-        gridMode = albums
+        gridMode = albums || resources.configuration.screenWidthDp >= 600
 
         val recycler = view.findViewById<RecyclerView>(R.id.recycler)
         val empty = view.findViewById<TextView>(R.id.empty_view)
@@ -118,8 +118,11 @@ class FoldersFragment : Fragment(R.layout.fragment_folders), SearchToggle {
         view?.findViewById<View>(R.id.search_pill)?.visibility == View.VISIBLE
 
     private fun applyLayoutManager(recycler: RecyclerView) {
-        recycler.layoutManager = if (gridMode) GridLayoutManager(requireContext(), span)
-        else LinearLayoutManager(requireContext())
+        if (gridMode) {
+            val grid = GridLayoutManager(requireContext(), span)
+            recycler.layoutManager = grid
+            com.temzit.gallery.ui.common.AdaptiveGrid.bind(recycler, grid, { 190 })
+        } else recycler.layoutManager = LinearLayoutManager(requireContext())
     }
 
     companion object {
