@@ -11,6 +11,11 @@ def tap_text(label):
  import re
  x1,y1,x2,y2=map(int,re.findall(r'\d+',nodes[0].get('bounds')))
  shell('input','tap',str((x1+x2)//2),str((y1+y2)//2));time.sleep(1)
+def check_toolbar_insets():
+ import re
+ for n in ui().iter('node'):
+  if n.get('resource-id')==PKG+':id/btn_more':
+   y=int(re.findall(r'\d+',n.get('bounds'))[1]);assert y>=24,('toolbar overlaps status bar',y)
 def shot(name):
  os.makedirs('screenshots',exist_ok=True)
  with open('screenshots/'+name+'.png','wb') as f:subprocess.run(['adb','exec-out','screencap','-p'],stdout=f,check=True)
@@ -37,6 +42,7 @@ for lang in ['en','ar']:
   remote=f'/sdcard/DCIM/Gallery-test-{i}.png';adb('push','/tmp/fixture.png',remote)
   shell('am','broadcast','-a','android.intent.action.MEDIA_SCANNER_SCAN_FILE','-d','file://'+remote)
  shell('am','force-stop',PKG);launch();time.sleep(3)
+ check_toolbar_insets()
  shot(f'{mode}-{lang}-gallery')
  assert any(n.get('text')==('Photos' if lang=='en' else 'الصور') for n in ui().iter('node'))
  if mode=='tablet':

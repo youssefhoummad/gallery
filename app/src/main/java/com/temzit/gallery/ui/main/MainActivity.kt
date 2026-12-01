@@ -59,6 +59,13 @@ class MainActivity : AppCompatActivity(), SearchBarHost {
             return
         }
         setContentView(R.layout.activity_main)
+        androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
+        val content = findViewById<android.view.ViewGroup>(android.R.id.content).getChildAt(0)
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(content) { v, insets ->
+            val safe = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars() or androidx.core.view.WindowInsetsCompat.Type.displayCutout())
+            v.setPadding(safe.left, safe.top, safe.right, safe.bottom)
+            insets
+        }
 
         tabs = listOf(
             Tab(photosTag, R.string.nav_photos, R.drawable.ic_photo) {
