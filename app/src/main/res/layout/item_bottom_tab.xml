@@ -14,18 +14,18 @@
         android:paddingHorizontal="12dp"
         android:paddingVertical="8dp">
 
+        <ImageView
+            android:id="@+id/tab_icon"
+            android:layout_width="24dp"
+            android:layout_height="24dp"
+            android:layout_marginEnd="6dp"
+            android:visibility="gone" />
+
         <TextView
             android:id="@+id/tab_label"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:singleLine="true"
             android:textSize="14sp" />
-
-        <ImageView
-            android:id="@+id/tab_icon"
-            android:layout_width="24dp"
-            android:layout_height="24dp"
-            android:layout_marginStart="6dp"
-            android:visibility="gone" />
     </LinearLayout>
 </FrameLayout>
