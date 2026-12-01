@@ -79,7 +79,7 @@ jobs:
       - name: Fetch face test photos
         if: matrix.device == 'phone'
         run: |
-          pip install scikit-learn
+          pip install scikit-learn pillow
           python3 ci/fetch-faces.py
       - uses: reactivecircus/android-emulator-runner@v2
         env:
