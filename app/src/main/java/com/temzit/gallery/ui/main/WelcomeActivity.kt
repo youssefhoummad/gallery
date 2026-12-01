@@ -31,6 +31,10 @@ class WelcomeActivity : AppCompatActivity() {
     private fun rounded(fill: Int, radius: Int = 28) = GradientDrawable().apply { setColor(fill); cornerRadius = dp(radius).toFloat() }
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
+        androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
+        androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).apply {
+            isAppearanceLightNavigationBars = resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK != android.content.res.Configuration.UI_MODE_NIGHT_YES
+        }
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
@@ -43,6 +47,7 @@ class WelcomeActivity : AppCompatActivity() {
             v.setPadding(dp(24)+safe.left,dp(16)+safe.top,dp(24)+safe.right,dp(24)+safe.bottom)
             insets
         }
+        root.post { ViewCompat.requestApplyInsets(root) }
         skip = MaterialButton(this, null, com.google.android.material.R.attr.borderlessButtonStyle).apply {
             id = View.generateViewId(); tag = "intro_skip"; setText(R.string.intro_skip)
             setOnClickListener { finishIntro() }

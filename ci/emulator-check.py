@@ -22,6 +22,9 @@ def shot(name):
 def launch():shell('am','start','-W','-n',PKG+'/.ui.main.MainActivity');time.sleep(2)
 mode=os.environ['DEVICE_MODE']
 shell('wm','density','160');shell('wm','size','800x1280' if mode=='tablet' else '393x851')
+# Restart SystemUI after changing display size so navigation/taskbar insets use the new geometry.
+shell('am','force-stop','com.android.systemui')
+shell('cmd','statusbar','expand-notifications');shell('cmd','statusbar','collapse');time.sleep(3)
 adb('install','-r','app.apk')
 for lang in ['en','ar']:
  shell('pm','clear',PKG)
