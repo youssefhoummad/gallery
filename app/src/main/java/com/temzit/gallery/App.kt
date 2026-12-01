@@ -13,7 +13,9 @@ class App : Application() {
                     android.content.pm.ActivityInfo.SCREEN_ORIENTATION_FULL_USER else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
             }
             override fun onActivityStarted(a: android.app.Activity) {}
-            override fun onActivityResumed(a: android.app.Activity) {}
+            override fun onActivityResumed(a: android.app.Activity) {
+                com.temzit.gallery.util.SystemBarAppearance.apply(a)
+            }
             override fun onActivityPaused(a: android.app.Activity) {}
             override fun onActivityStopped(a: android.app.Activity) {}
             override fun onActivitySaveInstanceState(a: android.app.Activity, b: android.os.Bundle) {}

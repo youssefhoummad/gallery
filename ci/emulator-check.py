@@ -48,6 +48,12 @@ for lang in ['en','ar']:
   shell('am','broadcast','-a','android.intent.action.MEDIA_SCANNER_SCAN_FILE','-d','file://'+remote)
  shell('am','force-stop',PKG);launch();time.sleep(3)
  check_toolbar_insets()
+ if mode == 'phone':
+  import re
+  ns=list(ui().iter('node'))
+  search=next(n for n in ns if n.get('resource-id')==PKG+':id/btn_search_main')
+  bounds=list(map(int,re.findall(r'\d+',search.get('bounds'))))
+  assert (bounds[0]+bounds[2])/2 > 300 if lang=='en' else (bounds[0]+bounds[2])/2 < 90
  shot(f'{mode}-{lang}-gallery')
  assert any(n.get('text')==('Photos' if lang=='en' else 'الصور') for n in ui().iter('node'))
  if mode=='tablet':
@@ -57,3 +63,10 @@ for lang in ['en','ar']:
  shell('am','force-stop',PKG);launch()
  assert not any(n.get('text')==('Skip' if lang=='en' else 'تخطي') for n in ui().iter('node'))
 print('PASS',mode,'English/Arabic intro, permission, gallery and warm launch')
+
+# Explicit light/dark system-bar regression screenshots on the main screen.
+for theme in ['yes','no']:
+ shell('cmd','uimode','night',theme)
+ shell('am','force-stop',PKG);launch();time.sleep(2)
+ shot(f'{mode}-ar-night-{theme}')
+ with open('screenshots/'+mode+'-night-'+theme+'-window.txt','w') as f:f.write(shell('dumpsys','window',PKG))
