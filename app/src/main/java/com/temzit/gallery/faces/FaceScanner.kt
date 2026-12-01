@@ -57,6 +57,7 @@ object FaceScanner {
 
     @Synchronized
     fun start(context: Context) {
+        android.util.Log.i("FaceScanner", "start enabled=${FaceFeature.ENABLED} active=${job?.isActive} perm=${hasPermission(context)}")
         if (!FaceFeature.ENABLED || job?.isActive == true || !hasPermission(context)) return
         val app = context.applicationContext
         state.value = State(running = true)
@@ -78,6 +79,7 @@ object FaceScanner {
         st.prune(all.map { it.first }.toSet())
         val seen = st.scannedIds()
         val todo = all.filter { it.first !in seen }
+        android.util.Log.i("FaceScanner", "scan start images=${all.size} todo=${todo.size}")
         state.value = State(running = true, done = 0, total = todo.size)
         val cent = HashMap<Long, Pair<FloatArray, Int>>(st.centroids())
         var done = 0
@@ -114,7 +116,9 @@ object FaceScanner {
             .format(DecodeFormat.PREFER_ARGB_8888).diskCacheStrategy(DiskCacheStrategy.NONE).skipMemoryCache(true)
             .submit().get()
         try {
-            for (d in engine.detect(bmp)) {
+            val dets = engine.detect(bmp)
+            android.util.Log.i("FaceScanner", "image $id ${bmp.width}x${bmp.height} detections=${dets.size} best=${dets.firstOrNull()?.score}")
+            for (d in dets) {
                 if (d.score < MIN_FACE_SCORE || minOf(d.w, d.h) < MIN_FACE_PX) continue
                 val r = engine.embed(bmp, d)
                 val pid = assign(st, cent, r.embedding)

@@ -21,7 +21,7 @@ def launch():
  shell('am','start','-W','-n',PKG+'/.ui.main.MainActivity');time.sleep(3)
 def fail(msg):
  os.makedirs('screenshots',exist_ok=True)
- open('screenshots/people-logcat.txt','w').write(adb('logcat','-d','-t','400'))
+ open('screenshots/people-logcat.txt','w').write(adb('logcat','-d','-s','FaceScanner:V','AndroidRuntime:E','System.err:V','ORT:V','onnxruntime:V','DEBUG:V'))
  shot('people-failure');raise SystemExit('PEOPLE CHECK FAILED: '+msg)
 shell('wm','density','160');shell('wm','size','393x851');time.sleep(2)
 shell('cmd','uimode','night','no')
