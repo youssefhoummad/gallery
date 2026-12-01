@@ -54,6 +54,11 @@ for lang in ['en','ar']:
   search=next(n for n in ns if n.get('resource-id')==PKG+':id/btn_search_main')
   bounds=list(map(int,re.findall(r'\d+',search.get('bounds'))))
   assert (bounds[0]+bounds[2])/2 > 300 if lang=='en' else (bounds[0]+bounds[2])/2 < 90
+  icon=next(n for n in ns if n.get('resource-id')==PKG+':id/tab_icon' and n.get('bounds')!='[0,0][0,0]')
+  label=next(n for n in ns if n.get('resource-id')==PKG+':id/tab_label' and n.get('text')==('Photos' if lang=='en' else 'الصور'))
+  ib=list(map(int,re.findall(r'\d+',icon.get('bounds'))));lb=list(map(int,re.findall(r'\d+',label.get('bounds'))))
+  # Selected-tab icon: left of the label in English, right of it in Arabic.
+  assert (ib[2]<=lb[0]+2) if lang=='en' else (ib[0]>=lb[2]-2),('tab icon side',lang,ib,lb)
  shot(f'{mode}-{lang}-gallery')
  assert any(n.get('text')==('Photos' if lang=='en' else 'الصور') for n in ui().iter('node'))
  if mode=='tablet':
@@ -66,6 +71,8 @@ print('PASS',mode,'English/Arabic intro, permission, gallery and warm launch')
 
 # Explicit light/dark system-bar regression screenshots on the main screen.
 for theme in ['yes','no']:
+ if mode=='phone' and theme=='yes':
+  shell('cmd','locale','set-app-locales',PKG,'--user','0','--locales','en');shell('cmd','uimode','night','yes');shell('am','force-stop',PKG);launch();time.sleep(2);shot('phone-en-night-yes');shell('cmd','locale','set-app-locales',PKG,'--user','0','--locales','ar')
  shell('cmd','uimode','night',theme)
  shell('am','force-stop',PKG);launch();time.sleep(2)
  shot(f'{mode}-ar-night-{theme}')
