@@ -48,6 +48,9 @@ class MediaStoreSource @Inject constructor(
             MediaStore.Files.FileColumns.SIZE
         )
         val dateRanges = if (query.isNullOrBlank()) null else DateQuery.parse(query)
+        // People: a name typed in search also finds that person's photos.
+        val personIds: Set<Long> = if (query.isNullOrBlank() || !com.temzit.gallery.faces.FaceFeature.ENABLED) emptySet()
+            else try { com.temzit.gallery.faces.FaceScanner.store(context).mediaIdsByName(query).take(5000).toSet() } catch (_: Throwable) { emptySet() }
         var selection = when (mediaFilter) {
             MediaFilter.IMAGES -> "media_type = ?"
             MediaFilter.VIDEOS -> "media_type = ?"
@@ -70,7 +73,8 @@ class MediaStoreSource @Inject constructor(
         }
         if (!query.isNullOrBlank()) {
             if (dateRanges == null) {
-                selection += " AND ${MediaStore.Files.FileColumns.DISPLAY_NAME} LIKE ?"
+                selection += if (personIds.isEmpty()) " AND ${MediaStore.Files.FileColumns.DISPLAY_NAME} LIKE ?"
+                    else " AND (${MediaStore.Files.FileColumns.DISPLAY_NAME} LIKE ? OR ${MediaStore.Files.FileColumns._ID} IN (${personIds.joinToString(",")}))"
                 args += "%${query.trim()}%"
             }
             // Date searches are filtered in Kotlin below: MediaProvider rejects date columns
@@ -96,7 +100,7 @@ class MediaStoreSource @Inject constructor(
                 if (dateRanges != null) {
                     val nm = c.getString(c.getColumnIndexOrThrow(MediaStore.Files.FileColumns.DISPLAY_NAME)) ?: ""
                     val inRange = dateRanges.any { taken >= it.from && taken < it.to }
-                    if (!inRange && !nm.contains(query!!.trim(), ignoreCase = true)) continue
+                    if (!inRange && !nm.contains(query!!.trim(), ignoreCase = true) && c.getLong(idIx) !in personIds) continue
                 }
                 out.add(IdDate(c.getLong(idIx), taken, type))
             }

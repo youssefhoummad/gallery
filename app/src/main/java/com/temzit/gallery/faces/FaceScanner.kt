@@ -83,9 +83,10 @@ object FaceScanner {
         android.util.Log.i("FaceScanner", "scan start images=${all.size} todo=${todo.size}")
         state.value = State(running = true, done = 0, total = todo.size)
         val cent = HashMap<Long, Pair<FloatArray, Int>>(st.centroids())
+        val blocked = st.blockedCentroids()
         var done = 0
         for ((id, taken) in todo) {
-            try { scanOne(app, engine, st, cent, id, taken) } catch (t: Throwable) {
+            try { scanOne(app, engine, st, cent, blocked, id, taken) } catch (t: Throwable) {
                 if (t is OutOfMemoryError) throw t
                 android.util.Log.w("FaceScanner", "skip $id", t)
             }
@@ -110,7 +111,7 @@ object FaceScanner {
         return out
     }
 
-    private fun scanOne(app: Context, engine: FaceEngine, st: FaceStore, cent: HashMap<Long, Pair<FloatArray, Int>>, id: Long, taken: Long) {
+    private fun scanOne(app: Context, engine: FaceEngine, st: FaceStore, cent: HashMap<Long, Pair<FloatArray, Int>>, blocked: List<FloatArray>, id: Long, taken: Long) {
         val uri: Uri = ContentUris.withAppendedId(MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL), id)
         val bmp: Bitmap = Glide.with(app).asBitmap().load(uri)
             .override(DECODE, DECODE).downsample(DownsampleStrategy.AT_MOST)
@@ -122,6 +123,7 @@ object FaceScanner {
             for (d in dets) {
                 if (d.score < MIN_FACE_SCORE || minOf(d.w, d.h) < MIN_FACE_PX) continue
                 val r = engine.embed(bmp, d)
+                if (blocked.any { b -> var dot = 0f; for (i in b.indices) dot += b[i] * r.embedding[i]; dot >= ASSIGN_COSINE }) continue
                 val pid = assign(st, cent, r.embedding)
                 st.addFace(id, taken, r, pid)
             }

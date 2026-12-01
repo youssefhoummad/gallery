@@ -7,10 +7,12 @@ import android.database.sqlite.SQLiteOpenHelper
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
+class FaceRow(val id: Long, val personId: Long, val name: String?, val thumb: ByteArray)
+
 class PersonRow(val id: Long, val name: String?, val photos: Int, val thumb: ByteArray?)
 
 /** Own SQLite file (faces.db), independent of the gallery database. Deleting it removes the feature's data. */
-class FaceStore(context: Context) : SQLiteOpenHelper(context.applicationContext, "faces.db", null, 1) {
+class FaceStore(context: Context) : SQLiteOpenHelper(context.applicationContext, "faces.db", null, 2) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE scanned(media_id INTEGER PRIMARY KEY)")
@@ -21,9 +23,12 @@ class FaceStore(context: Context) : SQLiteOpenHelper(context.applicationContext,
         )
         db.execSQL("CREATE INDEX faces_person ON faces(person_id)")
         db.execSQL("CREATE INDEX faces_media ON faces(media_id)")
+        db.execSQL(BLOCKED_SQL)
     }
 
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {}
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        if (oldVersion < 2) db.execSQL(BLOCKED_SQL)
+    }
 
     fun scannedIds(): Set<Long> {
         val s = HashSet<Long>()
@@ -86,6 +91,84 @@ class FaceStore(context: Context) : SQLiteOpenHelper(context.applicationContext,
         return out
     }
 
+    // ---- user corrections. They live in faces.db, so they survive rescans and restarts. ----
+
+    /** Unit-length embeddings of people the user deleted: new faces that match one are not grouped again. */
+    fun blockedCentroids(): List<FloatArray> {
+        val out = ArrayList<FloatArray>()
+        readableDatabase.rawQuery("SELECT emb FROM blocked", null).use { while (it.moveToNext()) out.add(fromBytes(it.getBlob(0))) }
+        return out
+    }
+
+    /** Deletes people (their faces too) and remembers them so they do not come back on the next scan. */
+    fun deletePeople(ids: Collection<Long>) {
+        if (ids.isEmpty()) return
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            for (id in ids) {
+                val c = centroids().get(id)
+                if (c != null) {
+                    var n = 0.0; for (v in c.first) n += v * v
+                    val inv = (1.0 / Math.sqrt(n.coerceAtLeast(1e-12))).toFloat()
+                    db.insert("blocked", null, ContentValues().apply { put("emb", toBytes(FloatArray(c.first.size) { c.first[it] * inv })) })
+                }
+                db.delete("faces", "person_id = ?", arrayOf(id.toString()))
+                db.delete("persons", "id = ?", arrayOf(id.toString()))
+            }
+            db.setTransactionSuccessful()
+        } finally { db.endTransaction() }
+    }
+
+    /** Joins [others] into [target]. A name already on [target] wins; otherwise the first name found is kept. */
+    fun mergePeople(target: Long, others: Collection<Long>) {
+        val src = others.filter { it != target }
+        if (src.isEmpty()) return
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            var name: String? = null
+            db.rawQuery("SELECT name FROM persons WHERE id = ?", arrayOf(target.toString())).use { if (it.moveToFirst()) name = it.getString(0) }
+            for (id in src) {
+                if (name.isNullOrBlank()) db.rawQuery("SELECT name FROM persons WHERE id = ?", arrayOf(id.toString())).use { if (it.moveToFirst()) name = it.getString(0) }
+                db.execSQL("UPDATE faces SET person_id = ? WHERE person_id = ?", arrayOf<Any>(target, id))
+                db.delete("persons", "id = ?", arrayOf(id.toString()))
+            }
+            if (!name.isNullOrBlank()) db.execSQL("UPDATE persons SET name = ? WHERE id = ?", arrayOf<Any>(name!!, target))
+            db.setTransactionSuccessful()
+        } finally { db.endTransaction() }
+    }
+
+    /** Faces found in one photo, with the person each was assigned to. */
+    fun facesOfMedia(mediaId: Long): List<FaceRow> {
+        val out = ArrayList<FaceRow>()
+        readableDatabase.rawQuery(
+            "SELECT f.id, f.person_id, p.name, f.thumb FROM faces f LEFT JOIN persons p ON p.id = f.person_id WHERE f.media_id = ? ORDER BY f.id",
+            arrayOf(mediaId.toString())
+        ).use { while (it.moveToNext()) out.add(FaceRow(it.getLong(0), it.getLong(1), it.getString(2), it.getBlob(3))) }
+        return out
+    }
+
+    /** The user says this face is not that person (or not a face): drop it from the photo. */
+    fun deleteFace(faceId: Long) {
+        val db = writableDatabase
+        db.delete("faces", "id = ?", arrayOf(faceId.toString()))
+        db.execSQL("DELETE FROM persons WHERE id NOT IN (SELECT DISTINCT person_id FROM faces)")
+    }
+
+    /** Photos of people whose name contains [q]; used by search. */
+    fun mediaIdsByName(q: String): Set<Long> {
+        val t = q.trim()
+        if (t.isEmpty()) return emptySet()
+        val out = HashSet<Long>()
+        val like = "%" + t.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+        readableDatabase.rawQuery(
+            "SELECT DISTINCT f.media_id FROM faces f JOIN persons p ON p.id = f.person_id WHERE p.name LIKE ? ESCAPE '\\'",
+            arrayOf(like)
+        ).use { while (it.moveToNext()) out.add(it.getLong(0)) }
+        return out
+    }
+
     fun faceCount(): Int = readableDatabase.rawQuery("SELECT COUNT(*) FROM faces", null).use { if (it.moveToFirst()) it.getInt(0) else 0 }
 
     /** Forget photos that no longer exist in MediaStore. */
@@ -105,6 +188,7 @@ class FaceStore(context: Context) : SQLiteOpenHelper(context.applicationContext,
     }
 
     companion object {
+        private const val BLOCKED_SQL = "CREATE TABLE IF NOT EXISTS blocked(id INTEGER PRIMARY KEY AUTOINCREMENT, emb BLOB NOT NULL)"
         fun toBytes(f: FloatArray): ByteArray {
             val b = ByteBuffer.allocate(f.size * 4).order(ByteOrder.LITTLE_ENDIAN)
             for (v in f) b.putFloat(v)

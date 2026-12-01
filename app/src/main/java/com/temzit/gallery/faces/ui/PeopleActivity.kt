@@ -17,6 +17,8 @@ import androidx.core.view.WindowCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import com.google.android.material.button.MaterialButton
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.progressindicator.LinearProgressIndicator
 import com.temzit.gallery.R
 import com.temzit.gallery.faces.FaceScanner
@@ -35,6 +37,10 @@ class PeopleActivity : AppCompatActivity() {
     private lateinit var status: TextView
     private lateinit var progress: LinearProgressIndicator
     private lateinit var empty: TextView
+    private lateinit var titleView: TextView
+    private lateinit var btnMerge: MaterialButton
+    private lateinit var btnDelete: MaterialButton
+    private var people: List<PersonRow> = emptyList()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -50,13 +56,22 @@ class PeopleActivity : AppCompatActivity() {
             setBackgroundResource(android.R.color.transparent)
             imageTintList = android.content.res.ColorStateList.valueOf(com.google.android.material.color.MaterialColors.getColor(this, com.google.android.material.R.attr.colorOnSurface))
             contentDescription = getString(R.string.cancel)
-            setOnClickListener { finish() }
+            setOnClickListener { onBackPressedDispatcher.onBackPressed() }
         }, LinearLayout.LayoutParams((44 * dp).toInt(), (44 * dp).toInt()))
-        header.addView(TextView(this).apply {
+        titleView = TextView(this).apply {
             setText(R.string.people_title); textSize = 18f; setTypeface(typeface, android.graphics.Typeface.BOLD)
             textAlignment = View.TEXT_ALIGNMENT_VIEW_START
             setTextColor(com.google.android.material.color.MaterialColors.getColor(this, com.google.android.material.R.attr.colorOnSurface))
-        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        }
+        header.addView(titleView, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        btnMerge = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+            setText(R.string.people_merge); visibility = View.GONE; setOnClickListener { confirmMerge() }
+        }
+        btnDelete = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+            setText(R.string.delete); visibility = View.GONE; setOnClickListener { confirmDelete() }
+        }
+        header.addView(btnMerge, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = (6 * dp).toInt() })
+        header.addView(btnDelete)
         header.applyTopInset()
         root.addView(header)
 
@@ -73,7 +88,15 @@ class PeopleActivity : AppCompatActivity() {
 
         val frame = android.widget.FrameLayout(this)
         val grid = GridLayoutManager(this, 3)
-        adapter = PeopleAdapter { p -> startActivity(Intent(this, PersonActivity::class.java).putExtra(PersonActivity.EXTRA_ID, p.id)) }
+        adapter = PeopleAdapter(
+            onClick = { p -> startActivity(Intent(this, PersonActivity::class.java).putExtra(PersonActivity.EXTRA_ID, p.id)) },
+            onSelectionChanged = { updateSelectionUi() }
+        )
+        onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (adapter.selecting) adapter.clearSelection() else { isEnabled = false; onBackPressedDispatcher.onBackPressed() }
+            }
+        })
         val rv = RecyclerView(this).apply {
             layoutManager = grid; adapter = this@PeopleActivity.adapter; clipToPadding = false
             setPadding((8 * dp).toInt(), 0, (8 * dp).toInt(), 0)
@@ -107,9 +130,47 @@ class PeopleActivity : AppCompatActivity() {
 
     override fun onResume() { super.onResume(); reload() }
 
+    private fun updateSelectionUi() {
+        val n = adapter.selected.size
+        val sel = adapter.selecting
+        titleView.text = if (sel) getString(R.string.people_selected, n).toWesternDigits() else getString(R.string.people_title)
+        btnMerge.visibility = if (sel && n >= 2) View.VISIBLE else View.GONE
+        btnDelete.visibility = if (sel) View.VISIBLE else View.GONE
+    }
+
+    private fun confirmDelete() {
+        val ids = adapter.selected.toList()
+        if (ids.isEmpty()) return
+        MaterialAlertDialogBuilder(this)
+            .setMessage(getString(R.string.people_delete_confirm, ids.size).toWesternDigits())
+            .setPositiveButton(R.string.delete) { _, _ ->
+                lifecycleScope.launch {
+                    withContext(Dispatchers.IO) { FaceScanner.store(applicationContext).deletePeople(ids) }
+                    adapter.clearSelection(); reload()
+                }
+            }.setNegativeButton(R.string.cancel, null).show()
+    }
+
+    private fun confirmMerge() {
+        val ids = adapter.selected.toSet()
+        if (ids.size < 2) return
+        // The biggest group is kept; a name already on it wins, otherwise the first name found is used.
+        val chosen = people.filter { it.id in ids }
+        val target = chosen.maxByOrNull { it.photos } ?: return
+        MaterialAlertDialogBuilder(this)
+            .setMessage(getString(R.string.people_merge_confirm, ids.size).toWesternDigits())
+            .setPositiveButton(R.string.people_merge) { _, _ ->
+                lifecycleScope.launch {
+                    withContext(Dispatchers.IO) { FaceScanner.store(applicationContext).mergePeople(target.id, ids - target.id) }
+                    adapter.clearSelection(); reload()
+                }
+            }.setNegativeButton(R.string.cancel, null).show()
+    }
+
     private fun reload() {
         lifecycleScope.launch {
             val list = withContext(Dispatchers.IO) { FaceScanner.store(applicationContext).people() }
+            people = list
             adapter.submit(list)
             val scanning = FaceScanner.state.value.running
             empty.text = getString(if (scanning) R.string.people_empty_scanning else R.string.people_empty)
@@ -118,10 +179,27 @@ class PeopleActivity : AppCompatActivity() {
     }
 }
 
-class PeopleAdapter(private val onClick: (PersonRow) -> Unit) : RecyclerView.Adapter<PeopleAdapter.VH>() {
+class PeopleAdapter(
+    private val onClick: (PersonRow) -> Unit,
+    private val onSelectionChanged: () -> Unit
+) : RecyclerView.Adapter<PeopleAdapter.VH>() {
     private var items: List<PersonRow> = emptyList()
-    fun submit(l: List<PersonRow>) { items = l; notifyDataSetChanged() }
-    class VH(val root: LinearLayout, val face: ImageView, val name: TextView, val count: TextView) : RecyclerView.ViewHolder(root)
+    val selected = LinkedHashSet<Long>()
+    var selecting = false
+        private set
+    fun submit(l: List<PersonRow>) {
+        items = l
+        selected.retainAll(l.map { it.id }.toSet())
+        if (selected.isEmpty()) selecting = false
+        notifyDataSetChanged(); onSelectionChanged()
+    }
+    fun clearSelection() { selected.clear(); selecting = false; notifyDataSetChanged(); onSelectionChanged() }
+    private fun toggle(id: Long) {
+        if (!selected.add(id)) selected.remove(id)
+        if (selected.isEmpty()) selecting = false
+        notifyDataSetChanged(); onSelectionChanged()
+    }
+    class VH(val root: LinearLayout, val face: ImageView, val check: ImageView, val name: TextView, val count: TextView) : RecyclerView.ViewHolder(root)
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
         val c = parent.context; val dp = c.resources.displayMetrics.density
@@ -135,7 +213,11 @@ class PeopleAdapter(private val onClick: (PersonRow) -> Unit) : RecyclerView.Ada
             outlineProvider = object : ViewOutlineProvider() { override fun getOutline(v: View, o: Outline) { o.setOval(0, 0, v.width, v.height) } }
             clipToOutline = true
         }
-        col.addView(face, LinearLayout.LayoutParams((84 * dp).toInt(), (84 * dp).toInt()))
+        val check = ImageView(c).apply { setImageResource(R.drawable.ic_check_circle); visibility = View.GONE }
+        val faceBox = android.widget.FrameLayout(c)
+        faceBox.addView(face, android.widget.FrameLayout.LayoutParams((84 * dp).toInt(), (84 * dp).toInt()))
+        faceBox.addView(check, android.widget.FrameLayout.LayoutParams((28 * dp).toInt(), (28 * dp).toInt(), Gravity.BOTTOM or Gravity.END))
+        col.addView(faceBox, LinearLayout.LayoutParams((84 * dp).toInt(), (84 * dp).toInt()))
         val name = TextView(c).apply {
             textSize = 14f; setTypeface(typeface, android.graphics.Typeface.BOLD); gravity = Gravity.CENTER; maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
@@ -144,7 +226,7 @@ class PeopleAdapter(private val onClick: (PersonRow) -> Unit) : RecyclerView.Ada
         col.addView(name, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = (6 * dp).toInt() })
         val count = TextView(c).apply { textSize = 12f; gravity = Gravity.CENTER; setTextColor(c.resources.getColor(R.color.tab_text_inactive, c.theme)) }
         col.addView(count, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        return VH(col, face, name, count)
+        return VH(col, face, check, name, count)
     }
 
     override fun onBindViewHolder(h: VH, position: Int) {
@@ -153,7 +235,11 @@ class PeopleAdapter(private val onClick: (PersonRow) -> Unit) : RecyclerView.Ada
         h.name.text = p.name ?: c.getString(R.string.people_unnamed)
         h.name.alpha = if (p.name == null) 0.6f else 1f
         h.count.text = c.getString(R.string.people_photos, p.photos).toWesternDigits()
-        h.root.setOnClickListener { onClick(p) }
+        val on = p.id in selected
+        h.check.visibility = if (on) View.VISIBLE else View.GONE
+        h.face.alpha = if (on) 0.6f else 1f
+        h.root.setOnClickListener { if (selecting) toggle(p.id) else onClick(p) }
+        h.root.setOnLongClickListener { selecting = true; toggle(p.id); true }
     }
 
     override fun getItemCount() = items.size

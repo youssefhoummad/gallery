@@ -64,3 +64,46 @@ for lang,t in T.items():
  assert any(n.get('text')=='Anna' for n in ui()),'name not shown in people list'
  shot(f'people-{lang}-list-named')
 print('PASS people grouping en+ar')
+
+# ---- corrections: search by name, per-photo people, merge, delete (Arabic UI, state left by the loop above) ----
+t=T['ar']
+def groups():
+ return [(n,int(m.group(1))) for n in ui() for m in [re.match(t['pat'],n.get('text') or '')] if m]
+def back():shell('input','keyevent','4');time.sleep(1.5)
+def longpress(n):
+ x,y=center(n);shell('input','swipe',str(x),str(y),str(x),str(y),'900');time.sleep(1.5)
+launch()
+# search by person name finds that person's photos
+tap_id('btn_search_main');time.sleep(1);shell('input','text','Anna');time.sleep(3);shot('manage-search-anna')
+back();back()
+launch();tap_id('btn_more');tap_text(t['menu']);time.sleep(3)
+g=groups();assert len(g)==3,('people before',g)
+# open Anna, then a photo, then the info sheet
+tap([n for n in ui() if n.get('text')=='Anna'][0]);time.sleep(2)
+shell('input','tap','90','200');time.sleep(3)
+tap_id('btn_info');time.sleep(2);shot('manage-info-people')
+row=[n for n in ui() if n.get('resource-id')==PKG+':id/info_people_row'];assert row,'no people row in info sheet'
+dels=[n for n in ui() if n.get('content-desc')=='إزالة'];assert dels,'no per-person remove button'
+n_before=len(dels)
+tap(dels[0]);time.sleep(1);shot('manage-info-remove-dialog');tap_text('إزالة');time.sleep(2)
+after=[n for n in ui() if n.get('content-desc')=='إزالة']
+assert len(after)==n_before-1,('face not removed',n_before,len(after))
+shot('manage-info-after-remove')
+shell('am','force-stop',PKG);launch();tap_id('btn_more');tap_text(t['menu']);time.sleep(3)
+g=groups();print('after face removal',g)
+# merge two selected people
+ns=[n for n in ui() if re.match(t['pat'],n.get('text') or '')]
+longpress(ns[0]);shot('manage-select-1');tap(ns[1]);time.sleep(1);shot('manage-select-2')
+tap_text('دمج');time.sleep(1);shot('manage-merge-dialog')
+tap_text('دمج');time.sleep(2);shot('manage-merged')
+g2=groups();assert len(g2)==len(g)-1,('merge',g,g2)
+# delete one person
+ns=[n for n in ui() if re.match(t['pat'],n.get('text') or '')]
+longpress(ns[-1]);tap_text('حذف');time.sleep(1);shot('manage-delete-dialog')
+btns=[n for n in ui() if n.get('text')=='حذف'];tap(btns[-1]);time.sleep(2);shot('manage-deleted')
+g3=groups();assert len(g3)==len(g2)-1,('delete',g2,g3)
+# deletions survive an app restart / rescan
+shell('am','force-stop',PKG);launch();tap_id('btn_more');tap_text(t['menu']);time.sleep(10)
+g4=groups();assert len(g4)==len(g3),('corrections lost after restart',g3,g4)
+shot('manage-persisted')
+print('PASS people corrections')

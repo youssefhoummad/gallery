@@ -366,6 +366,7 @@ class ViewerActivity : AppCompatActivity() {
         } else {
             durationRow.visibility = View.GONE
         }
+        fillPeople(item)
         val pathView = findViewById<TextView>(R.id.info_path)
         pathView.text = item.bucketName ?: "…"
         lifecycleScope.launch {
@@ -374,6 +375,63 @@ class ViewerActivity : AppCompatActivity() {
                 ?.removePrefix("/storage/emulated/0/")
                 ?.ifBlank { null }
             pathView.text = folder ?: item.bucketName ?: getString(R.string.unknown)
+        }
+    }
+
+    /** People found in this photo, each with a remove button in case the model got it wrong. */
+    private fun fillPeople(item: com.temzit.gallery.data.media.MediaItem) {
+        val box = findViewById<View>(R.id.info_people_box)
+        val row = findViewById<android.widget.LinearLayout>(R.id.info_people_row)
+        box.visibility = View.GONE
+        if (!com.temzit.gallery.faces.FaceFeature.ENABLED || item.type != MediaType.IMAGE) return
+        lifecycleScope.launch {
+            val faces = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                try { com.temzit.gallery.faces.FaceScanner.store(applicationContext).facesOfMedia(item.id) } catch (_: Throwable) { emptyList() }
+            }
+            if (currentItem()?.id != item.id) return@launch
+            row.removeAllViews()
+            if (faces.isEmpty()) return@launch
+            val dp = resources.displayMetrics.density
+            for (fr in faces) {
+                val cell = android.widget.LinearLayout(this@ViewerActivity).apply {
+                    orientation = android.widget.LinearLayout.VERTICAL; gravity = android.view.Gravity.CENTER_HORIZONTAL
+                    setPadding((6 * dp).toInt(), 0, (6 * dp).toInt(), 0)
+                }
+                val frame = android.widget.FrameLayout(this@ViewerActivity)
+                val face = android.widget.ImageView(this@ViewerActivity).apply {
+                    scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+                    outlineProvider = object : android.view.ViewOutlineProvider() { override fun getOutline(v: View, o: android.graphics.Outline) { o.setOval(0, 0, v.width, v.height) } }
+                    clipToOutline = true
+                    setImageBitmap(android.graphics.BitmapFactory.decodeByteArray(fr.thumb, 0, fr.thumb.size))
+                }
+                frame.addView(face, android.widget.FrameLayout.LayoutParams((60 * dp).toInt(), (60 * dp).toInt()))
+                val del = ImageButton(this@ViewerActivity).apply {
+                    setImageResource(R.drawable.ic_delete)
+                    background = android.graphics.drawable.GradientDrawable().apply { shape = android.graphics.drawable.GradientDrawable.OVAL; setColor(0xCC000000.toInt()) }
+                    imageTintList = android.content.res.ColorStateList.valueOf(android.graphics.Color.WHITE)
+                    setPadding((4 * dp).toInt(), (4 * dp).toInt(), (4 * dp).toInt(), (4 * dp).toInt())
+                    contentDescription = getString(R.string.people_remove)
+                    setOnClickListener {
+                        com.google.android.material.dialog.MaterialAlertDialogBuilder(this@ViewerActivity)
+                            .setMessage(R.string.people_remove_face)
+                            .setPositiveButton(R.string.people_remove) { _, _ ->
+                                lifecycleScope.launch {
+                                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.temzit.gallery.faces.FaceScanner.store(applicationContext).deleteFace(fr.id) }
+                                    currentItem()?.let { fillPeople(it) }
+                                }
+                            }.setNegativeButton(R.string.cancel, null).show()
+                    }
+                }
+                frame.addView(del, android.widget.FrameLayout.LayoutParams((24 * dp).toInt(), (24 * dp).toInt(), android.view.Gravity.TOP or android.view.Gravity.END))
+                cell.addView(frame, android.widget.LinearLayout.LayoutParams((60 * dp).toInt(), (60 * dp).toInt()))
+                cell.addView(TextView(this@ViewerActivity).apply {
+                    text = fr.name ?: getString(R.string.people_unnamed); textSize = 12f; maxLines = 1; gravity = android.view.Gravity.CENTER
+                    ellipsize = android.text.TextUtils.TruncateAt.END; alpha = if (fr.name == null) 0.6f else 1f
+                    setTextColor(com.google.android.material.color.MaterialColors.getColor(this, com.google.android.material.R.attr.colorOnSurface))
+                }, android.widget.LinearLayout.LayoutParams((68 * dp).toInt(), android.view.ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = (4 * dp).toInt() })
+                row.addView(cell)
+            }
+            box.visibility = View.VISIBLE
         }
     }
 

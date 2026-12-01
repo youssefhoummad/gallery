@@ -83,4 +83,11 @@
     <string name="people_photos">%1$d photos</string>
     <string name="people_rename">Name</string>
     <string name="people_name_hint">Person name</string>
+    <string name="people_merge">Merge</string>
+    <string name="people_selected">%1$d selected</string>
+    <string name="people_delete_confirm">Delete %1$d selected people? The photos themselves are not deleted, and these people will not be grouped again.</string>
+    <string name="people_merge_confirm">Merge the %1$d selected people into one person?</string>
+    <string name="info_people">People in this photo</string>
+    <string name="people_remove_face">Remove this person from this photo?</string>
+    <string name="people_remove">Remove</string>
 </resources>
