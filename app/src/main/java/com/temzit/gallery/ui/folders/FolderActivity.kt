@@ -68,6 +68,14 @@ class FolderActivity : AppCompatActivity() {
                 .takeIf { it != Long.MIN_VALUE }?.let { listOf(it) }
         viewModel.bucketIds = bucketIds
 
+        // Keep the floating search bar above the keyboard.
+        val folderRoot = (findViewById<android.view.ViewGroup>(android.R.id.content)).getChildAt(0)
+        val rootBottom = folderRoot.paddingBottom
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(folderRoot) { v, insets ->
+            val ime = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.ime())
+            v.setPadding(v.paddingLeft, v.paddingTop, v.paddingRight, rootBottom + ime.bottom)
+            insets
+        }
         val toolbarRow = findViewById<View>(R.id.folder_toolbar_row)
         toolbarRow.applyTopInset()
         findViewById<TextView>(R.id.folder_title).text = intent.getStringExtra(EXTRA_NAME) ?: ""

@@ -64,7 +64,9 @@ class MainActivity : AppCompatActivity(), SearchBarHost {
         val content = findViewById<android.view.ViewGroup>(android.R.id.content).getChildAt(0)
         androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(content) { v, insets ->
             val safe = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars() or androidx.core.view.WindowInsetsCompat.Type.displayCutout())
-            v.setPadding(safe.left, safe.top, safe.right, safe.bottom)
+            // The keyboard lifts the content (and the floating search bar) instead of covering it.
+            val ime = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.ime())
+            v.setPadding(safe.left, safe.top, safe.right, maxOf(safe.bottom, ime.bottom))
             insets
         }
 
