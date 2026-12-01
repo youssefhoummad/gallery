@@ -151,14 +151,15 @@ class FaceEngine(context: Context) {
     }
 
     private fun thumb(bmp: Bitmap, d: Detection): ByteArray {
-        val side = max(d.w, d.h) * 1.5f
+        // Square crop centered on the face box with padding. Near a photo edge the window slides
+        // inside the photo instead of being squeezed, so the face is never stretched.
+        val side = min(max(d.w, d.h) * 1.6f, min(bmp.width, bmp.height).toFloat()).coerceAtLeast(8f)
         val cx = d.x + d.w / 2; val cy = d.y + d.h / 2
-        val l = (cx - side / 2).toInt().coerceIn(0, bmp.width - 1)
-        val t = (cy - side / 2).toInt().coerceIn(0, bmp.height - 1)
-        val r = (cx + side / 2).toInt().coerceIn(l + 1, bmp.width)
-        val b = (cy + side / 2).toInt().coerceIn(t + 1, bmp.height)
+        val l = (cx - side / 2).coerceIn(0f, bmp.width - side)
+        val t = (cy - side / 2).coerceIn(0f, bmp.height - side)
+        val src = Rect(l.toInt(), t.toInt(), min(bmp.width, (l + side).toInt()), min(bmp.height, (t + side).toInt()))
         val out = Bitmap.createBitmap(THUMB, THUMB, Bitmap.Config.ARGB_8888)
-        Canvas(out).drawBitmap(bmp, Rect(l, t, r, b), Rect(0, 0, THUMB, THUMB), Paint(Paint.FILTER_BITMAP_FLAG))
+        Canvas(out).drawBitmap(bmp, src, Rect(0, 0, THUMB, THUMB), Paint(Paint.FILTER_BITMAP_FLAG))
         val bos = ByteArrayOutputStream()
         out.compress(Bitmap.CompressFormat.JPEG, 85, bos)
         out.recycle()

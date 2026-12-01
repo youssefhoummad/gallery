@@ -83,7 +83,9 @@ tap([n for n in ui() if n.get('text')=='Anna'][0]);time.sleep(2)
 shell('input','tap','90','200');time.sleep(3)
 tap_id('btn_info');time.sleep(2);shot('manage-info-people')
 row=[n for n in ui() if n.get('resource-id')==PKG+':id/info_people_row'];assert row,'no people row in info sheet'
-dels=[n for n in ui() if n.get('content-desc')=='إزالة'];assert dels,'no per-person remove button'
+assert not [n for n in ui() if n.get('content-desc')=='إزالة'],'remove buttons visible before edit mode'
+tap_id('btn_edit_info');time.sleep(1);shot('manage-info-edit-mode')
+dels=[n for n in ui() if n.get('content-desc')=='إزالة'];assert dels,'no per-person remove button in edit mode'
 n_before=len(dels)
 tap(dels[0]);time.sleep(1);shot('manage-info-remove-dialog');tap_text('إزالة');time.sleep(2)
 after=[n for n in ui() if n.get('content-desc')=='إزالة']

@@ -307,6 +307,7 @@ class ViewerActivity : AppCompatActivity() {
         findViewById<View>(R.id.btn_save_info).visibility =
             if (enabled) View.VISIBLE else View.GONE
         findViewById<TextView>(R.id.edit_date).isClickable = enabled
+        updatePeopleBadges()
         // The pencil only enables editing; the keyboard opens when the user
         // taps the name field itself.
         val imm = getSystemService(INPUT_METHOD_SERVICE)
@@ -378,6 +379,15 @@ class ViewerActivity : AppCompatActivity() {
         }
     }
 
+    /** The per-person remove buttons show only while the sheet is in edit mode (pencil). */
+    private fun updatePeopleBadges() {
+        val row = findViewById<android.widget.LinearLayout>(R.id.info_people_row) ?: return
+        for (i in 0 until row.childCount) {
+            val frame = (row.getChildAt(i) as? android.view.ViewGroup)?.getChildAt(0) as? android.view.ViewGroup ?: continue
+            frame.findViewWithTag<View>("face_remove")?.visibility = if (sheetEditMode) View.VISIBLE else View.GONE
+        }
+    }
+
     /** People found in this photo, each with a remove button in case the model got it wrong. */
     private fun fillPeople(item: com.temzit.gallery.data.media.MediaItem) {
         val box = findViewById<View>(R.id.info_people_box)
@@ -411,6 +421,8 @@ class ViewerActivity : AppCompatActivity() {
                     imageTintList = android.content.res.ColorStateList.valueOf(android.graphics.Color.WHITE)
                     setPadding((4 * dp).toInt(), (4 * dp).toInt(), (4 * dp).toInt(), (4 * dp).toInt())
                     contentDescription = getString(R.string.people_remove)
+                    tag = "face_remove"
+                    visibility = if (sheetEditMode) View.VISIBLE else View.GONE
                     setOnClickListener {
                         com.google.android.material.dialog.MaterialAlertDialogBuilder(this@ViewerActivity)
                             .setMessage(R.string.people_remove_face)
@@ -427,8 +439,9 @@ class ViewerActivity : AppCompatActivity() {
                 cell.addView(TextView(this@ViewerActivity).apply {
                     text = fr.name ?: getString(R.string.people_unnamed); textSize = 12f; maxLines = 1; gravity = android.view.Gravity.CENTER
                     ellipsize = android.text.TextUtils.TruncateAt.END; alpha = if (fr.name == null) 0.6f else 1f
+                    maxWidth = (84 * dp).toInt(); setPadding((2 * dp).toInt(), 0, (2 * dp).toInt(), (2 * dp).toInt())
                     setTextColor(com.google.android.material.color.MaterialColors.getColor(this, com.google.android.material.R.attr.colorOnSurface))
-                }, android.widget.LinearLayout.LayoutParams((68 * dp).toInt(), android.view.ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = (4 * dp).toInt() })
+                }, android.widget.LinearLayout.LayoutParams(android.view.ViewGroup.LayoutParams.WRAP_CONTENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = (4 * dp).toInt() })
                 row.addView(cell)
             }
             box.visibility = View.VISIBLE
