@@ -1,0 +1,58 @@
+package com.temzit.gallery.domain
+
+import androidx.paging.PagingData
+import androidx.paging.cachedIn
+import androidx.paging.filter
+import androidx.paging.insertSeparators
+import androidx.paging.map
+import com.temzit.gallery.data.media.MediaFilter
+import com.temzit.gallery.data.media.MediaListItem
+import com.temzit.gallery.data.media.MediaSort
+import com.temzit.gallery.util.dayStart
+import com.temzit.gallery.util.formatDay
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
+
+/**
+ * Shared grid pager: query/sort/deleted-ids driven media list with optimistic
+ * delete filtering and day-header separators (date sorts only). Used by both
+ * PhotosViewModel and FolderViewModel.
+ */
+@OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
+fun mediaListPager(
+    getMedia: GetMediaUseCase,
+    bucketIds: List<Long>?,
+    query: MutableStateFlow<String>,
+    sort: MutableStateFlow<MediaSort>,
+    deletedIds: MutableStateFlow<Set<Long>>,
+    favoritesOnly: Boolean,
+    mediaFilter: MediaFilter,
+    scope: CoroutineScope
+): Flow<PagingData<MediaListItem>> =
+    combine(query, sort, deletedIds) { q, s, d -> Triple(q.trim(), s, d) }
+        .debounce(250)
+        .flatMapLatest { (q, s, d) ->
+            getMedia(bucketIds, q.ifBlank { null }, s, favoritesOnly, mediaFilter)
+                .map { paging -> paging.filter { it.id !in d } }
+                .map { paging -> paging.map { MediaListItem.Entry(it) as MediaListItem } }
+                .map { paging ->
+                    if (s == MediaSort.NAME || s == MediaSort.SIZE) paging
+                    else paging.insertSeparators { before, after ->
+                        val beforeDay = (before as? MediaListItem.Entry)?.item?.dateTaken?.let(::dayStart)
+                        val afterItem = (after as? MediaListItem.Entry)?.item
+                            ?: return@insertSeparators null
+                        val afterDay = dayStart(afterItem.dateTaken)
+                        if (beforeDay == null || beforeDay != afterDay)
+                            MediaListItem.Header(afterDay, formatDay(afterItem.dateTaken))
+                        else null
+                    }
+                }
+        }
+        .cachedIn(scope)

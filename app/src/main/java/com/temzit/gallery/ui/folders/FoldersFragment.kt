@@ -1,0 +1,130 @@
+package com.temzit.gallery.ui.folders
+
+import android.content.Intent
+import android.os.Bundle
+import android.view.View
+import android.widget.EditText
+import android.widget.ImageButton
+import android.widget.TextView
+import androidx.core.os.bundleOf
+import androidx.core.widget.doAfterTextChanged
+import androidx.fragment.app.Fragment
+import androidx.fragment.app.viewModels
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.recyclerview.widget.GridLayoutManager
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import com.temzit.gallery.R
+import com.temzit.gallery.ui.common.PermissionHelper
+import com.temzit.gallery.ui.common.SearchBarHost
+import com.temzit.gallery.ui.common.SearchPill
+import com.temzit.gallery.ui.common.SearchToggle
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
+
+@AndroidEntryPoint
+class FoldersFragment : Fragment(R.layout.fragment_folders), SearchToggle {
+
+    private val viewModel: FoldersViewModel by viewModels()
+    private var albums = false
+    private var gridMode = false
+    private var span = 2
+    private lateinit var adapter: FoldersAdapter
+
+    override fun onResume() {
+        super.onResume()
+        viewModel.refresh()
+    }
+
+    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        albums = arguments?.getBoolean("albums") == true
+        gridMode = albums
+
+        val recycler = view.findViewById<RecyclerView>(R.id.recycler)
+        val empty = view.findViewById<TextView>(R.id.empty_view)
+        val searchInput = view.findViewById<EditText>(R.id.search_input)
+
+        adapter = FoldersAdapter { folder ->
+            startActivity(Intent(requireContext(), FolderActivity::class.java).apply {
+                putExtra(FolderActivity.EXTRA_BUCKET_IDS, folder.bucketIds.toLongArray())
+                putExtra(FolderActivity.EXTRA_NAME, folder.name)
+            })
+        }
+        adapter.gridMode = gridMode
+        applyLayoutManager(recycler)
+        recycler.setHasFixedSize(true)
+        recycler.adapter = adapter
+        empty.setOnClickListener { viewModel.refresh() }
+
+        searchInput.doAfterTextChanged { viewModel.query.value = it?.toString().orEmpty() }
+        view.findViewById<ImageButton>(R.id.btn_more).setOnClickListener {
+            com.temzit.gallery.ui.common.OverflowMenu.show(requireContext(), it)
+        }
+        view.findViewById<ImageButton>(R.id.btn_search).visibility = View.GONE
+        view.findViewById<ImageButton>(R.id.btn_search_close).setOnClickListener { toggleSearchUi() }
+        view.findViewById<ImageButton>(R.id.btn_sort).setOnClickListener {
+            val labels = arrayOf(getString(R.string.sort_count), getString(R.string.sort_name))
+            val options = FolderSort.entries.toTypedArray()
+            val checked = options.indexOf(viewModel.sort.value)
+            MaterialAlertDialogBuilder(requireContext())
+                .setTitle(R.string.action_sort)
+                .setSingleChoiceItems(labels, checked) { dialog, which ->
+                    viewModel.sort.value = options[which]
+                    dialog.dismiss()
+                }
+                .show()
+        }
+        view.findViewById<ImageButton>(R.id.btn_view).setOnClickListener {
+            if (albums) {
+                span = if (span == 2) 3 else 2
+            } else {
+                gridMode = !gridMode
+            }
+            adapter.gridMode = gridMode
+            applyLayoutManager(recycler)
+            adapter.notifyDataSetChanged()
+        }
+
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                launch { viewModel.folders.collectLatest { list ->
+                    adapter.submitList(list)
+                    empty.visibility =
+                        if (list.isEmpty() && PermissionHelper.hasPermission(requireContext()))
+                            View.VISIBLE else View.GONE
+                } }
+                launch { viewModel.error.collectLatest { error ->
+                    if (error != null) {
+                        empty.visibility = View.VISIBLE
+                        empty.text = getString(R.string.load_error) + "\n" + error.javaClass.simpleName + ": " + error.localizedMessage
+                    } else empty.setText(R.string.empty_photos)
+                } }
+            }
+        }
+    }
+
+    override fun toggleSearchUi() {
+        val pill = view?.findViewById<View>(R.id.search_pill) ?: return
+        SearchPill.toggle(pill) { visible ->
+            (activity as? SearchBarHost)?.setNavBarVisible(!visible)
+        }
+    }
+
+    override fun isSearchOpen(): Boolean =
+        view?.findViewById<View>(R.id.search_pill)?.visibility == View.VISIBLE
+
+    private fun applyLayoutManager(recycler: RecyclerView) {
+        recycler.layoutManager = if (gridMode) GridLayoutManager(requireContext(), span)
+        else LinearLayoutManager(requireContext())
+    }
+
+    companion object {
+        fun newInstance(albums: Boolean) = FoldersFragment().apply {
+            arguments = bundleOf("albums" to albums)
+        }
+    }
+}

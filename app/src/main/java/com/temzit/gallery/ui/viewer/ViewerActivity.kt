@@ -1,0 +1,726 @@
+package com.temzit.gallery.ui.viewer
+
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.app.DatePickerDialog
+import android.content.Context
+import android.content.Intent
+import android.os.Bundle
+import android.view.MotionEvent
+import android.view.View
+import android.widget.EditText
+import android.widget.ImageButton
+import android.widget.TextView
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.activity.viewModels
+import androidx.recyclerview.widget.RecyclerView
+import androidx.viewpager2.widget.ViewPager2
+import com.temzit.gallery.R
+import com.temzit.gallery.data.media.MediaFilter
+import com.temzit.gallery.data.media.MediaSort
+import com.temzit.gallery.data.media.MediaStoreSource
+import com.temzit.gallery.data.media.MediaType
+import com.temzit.gallery.ui.editor.EditorActivity
+import com.temzit.gallery.util.applyTopInset
+import com.temzit.gallery.util.ShareHelper
+import com.temzit.gallery.util.formatDateTime
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.updatePadding
+import com.temzit.gallery.util.formatDuration
+import com.temzit.gallery.util.formatSize
+import com.temzit.gallery.util.toast
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import dagger.hilt.android.AndroidEntryPoint
+import java.util.Calendar
+import kotlin.math.abs
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
+
+@AndroidEntryPoint
+class ViewerActivity : AppCompatActivity() {
+
+    private val viewModel: ViewerViewModel by viewModels()
+    private lateinit var adapter: ViewerPagerAdapter
+    private lateinit var pager: ViewPager2
+    private var currentScale = 1f
+    private var current = 0
+    private var positioned = false
+
+    private enum class ViewerGesture { NONE, HORIZONTAL, VERTICAL_DISMISS, SHEET_DRAG, CONSUMED }
+
+    private var gesture = ViewerGesture.NONE
+    private var gestureDownX = 0f
+    private var gestureDownY = 0f
+    private var gestureDownInSheet = false
+    private var sheetDragOpening = false
+    private var dragTracker: android.view.VelocityTracker? = null
+    private val touchSlop by lazy { android.view.ViewConfiguration.get(this).scaledTouchSlop }
+    private var sheetEditMode = false
+
+    private val deleteLauncher = registerForActivityResult(
+        ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) removeCurrent()
+    }
+
+    private data class PendingEdit(val item: com.temzit.gallery.data.media.MediaItem, val name: String?, val date: Long?)
+
+    private var pendingEdit: PendingEdit? = null
+    private var sheetDate = 0L
+
+    private val editLauncher = registerForActivityResult(
+        ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        val pending = pendingEdit
+        pendingEdit = null
+        if (result.resultCode == Activity.RESULT_OK && pending != null) {
+            lifecycleScope.launch {
+                if (viewModel.performEdit(pending.item, pending.name, pending.date)) {
+                    onEdited(pending)
+                } else toast(getString(R.string.save_failed))
+            }
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContentView(R.layout.activity_viewer)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+
+        pager = findViewById(R.id.pager)
+        val topBar = findViewById<View>(R.id.top_bar)
+        val infoPanel = findViewById<View>(R.id.info_panel)
+        topBar.applyTopInset()
+        val panelBasePad = infoPanel.paddingBottom
+        ViewCompat.setOnApplyWindowInsetsListener(infoPanel) { v, insets ->
+            val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
+            val sys = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+            )
+            // Keep the sheet (and the name field) above the keyboard.
+            v.updatePadding(bottom = panelBasePad + maxOf(ime.bottom, sys.bottom))
+            insets
+        }
+        val titleDate = findViewById<TextView>(R.id.title_date)
+
+        adapter = ViewerPagerAdapter(
+            scope = lifecycleScope,
+            idsProvider = { viewModel.state.value?.ids ?: emptyList() },
+            peek = { viewModel.peek(it) },
+            load = { viewModel.itemAt(it) },
+            onPhotoTap = { toggleBars() },
+            onScaleChange = { currentScale = it },
+            isCurrent = { it == current }
+        )
+        pager.adapter = adapter
+        pager.registerOnPageChangeCallback(object : ViewPager2.OnPageChangeCallback() {
+            override fun onPageSelected(position: Int) {
+                current = position
+                currentScale = 1f
+                adapter.pauseAll()
+                adapter.play(position)
+                closeInfoSheet(animate = false)
+                updateTitle()
+            }
+        })
+
+
+        // "Open with" / shares from other apps arrive as ACTION_VIEW (data)
+        // or ACTION_SEND (EXTRA_STREAM); library browsing uses extras.
+        val externalUri = when (intent.action) {
+            Intent.ACTION_VIEW -> intent.data
+            Intent.ACTION_SEND -> {
+                if (android.os.Build.VERSION.SDK_INT >= 33)
+                    intent.getParcelableExtra(Intent.EXTRA_STREAM, android.net.Uri::class.java)
+                else @Suppress("DEPRECATION") intent.getParcelableExtra(Intent.EXTRA_STREAM)
+            }
+            else -> null
+        }
+        if (externalUri != null) {
+            viewModel.initExternalUri(externalUri, intent.type)
+        } else {
+            viewModel.init(
+                intent.getLongArrayExtra(EXTRA_BUCKET_IDS)?.toList(),
+                intent.getLongExtra(EXTRA_START_ID, -1L),
+                intent.getStringExtra(EXTRA_QUERY)?.takeIf { it.isNotBlank() },
+                MediaSort.entries.getOrElse(intent.getIntExtra(EXTRA_SORT, 0)) { MediaSort.DATE_DESC },
+                intent.getBooleanExtra(EXTRA_FAVORITES, false),
+                MediaFilter.entries.getOrElse(intent.getIntExtra(EXTRA_FILTER, 0)) { MediaFilter.ALL }
+            )
+        }
+
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                viewModel.state.collectLatest { state ->
+                    if (state == null) return@collectLatest
+                    if (state.ids.isEmpty()) { finish(); return@collectLatest }
+                    adapter.notifyDataSetChanged()
+                    if (!positioned) {
+                        positioned = true
+                        pager.setCurrentItem(state.startIndex, false)
+                        current = state.startIndex
+                        updateTitle()
+                    }
+                }
+            }
+        }
+
+        findViewById<ImageButton>(R.id.btn_back).setOnClickListener { finish() }
+        findViewById<ImageButton>(R.id.btn_share).setOnClickListener {
+            currentItem()?.let { ShareHelper.share(this, listOf(it.uri)) }
+        }
+        findViewById<ImageButton>(R.id.btn_info).setOnClickListener {
+            if (infoPanel.visibility == View.VISIBLE) closeInfoSheet() else openInfoSheet()
+        }
+        findViewById<com.google.android.material.button.MaterialButton>(R.id.btn_save_info)
+            .setOnClickListener { saveInfo() }
+        findViewById<TextView>(R.id.edit_date).setOnClickListener { pickSheetDate() }
+        findViewById<View>(R.id.sheet_scrim).setOnClickListener { closeInfoSheet() }
+        findViewById<ImageButton>(R.id.btn_edit_info).setOnClickListener {
+            setSheetEditMode(!sheetEditMode)
+        }
+        setupSheetDrag()
+
+        onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (findViewById<View>(R.id.info_panel).visibility == View.VISIBLE) {
+                    closeInfoSheet()
+                } else {
+                    isEnabled = false
+                    onBackPressedDispatcher.onBackPressed()
+                }
+            }
+        })
+        findViewById<ImageButton>(R.id.btn_delete).setOnClickListener {
+            val item = currentItem() ?: return@setOnClickListener
+            MaterialAlertDialogBuilder(this)
+                .setTitle(if (android.os.Build.VERSION.SDK_INT >= 30) R.string.trash_confirm_title else R.string.delete_confirm_title)
+                .setMessage(getString(if (android.os.Build.VERSION.SDK_INT >= 30) R.string.trash_confirm_message else R.string.delete_confirm_message, 1))
+                .setNegativeButton(R.string.cancel, null)
+                .setPositiveButton(R.string.delete) { _, _ -> deleteCurrent(item) }
+                .show()
+        }
+        findViewById<ImageButton>(R.id.btn_edit).setOnClickListener {
+            val item = currentItem() ?: return@setOnClickListener
+            startActivity(Intent(this, EditorActivity::class.java).apply {
+                putExtra(EditorActivity.EXTRA_URI, item.uri)
+            })
+        }
+
+        updateTitle()
+    }
+
+    private fun currentItem() = viewModel.peek(current)
+
+    private fun updateTitle() {
+        val titleDate = findViewById<TextView>(R.id.title_date)
+        val editBtn = findViewById<ImageButton>(R.id.btn_edit)
+        val item = currentItem()
+        if (item != null) {
+            titleDate.text = formatDateTime(item.dateTaken)
+            editBtn.visibility = if (item.type == MediaType.IMAGE) View.VISIBLE else View.GONE
+        } else {
+            val ids = viewModel.state.value?.ids
+            titleDate.text = if (ids != null && current in ids.indices)
+                formatDateTime(ids[current].dateTaken) else ""
+            editBtn.visibility = View.GONE
+        }
+        lifecycleScope.launch {
+            if (item == null && viewModel.state.value != null) {
+                viewModel.itemAt(current)
+                if (!isFinishing) {
+                    val now = currentItem()
+                    val titleD = findViewById<TextView>(R.id.title_date)
+                    now?.let { titleD.text = formatDateTime(it.dateTaken) }
+                    editBtn.visibility = if (now?.type == MediaType.IMAGE) View.VISIBLE else View.GONE
+                }
+            }
+        }
+    }
+
+    private fun deleteCurrent(item: com.temzit.gallery.data.media.MediaItem) {
+        lifecycleScope.launch {
+            when (val outcome = viewModel.delete(item)) {
+                is MediaStoreSource.DeleteOutcome.NeedsApproval ->
+                    deleteLauncher.launch(
+                        androidx.activity.result.IntentSenderRequest.Builder(outcome.sender).build()
+                    )
+                is MediaStoreSource.DeleteOutcome.Deleted -> {
+                    toast(getString(if (android.os.Build.VERSION.SDK_INT >= 30) R.string.moved_to_trash else R.string.deleted))
+                    removeCurrent()
+                }
+                MediaStoreSource.DeleteOutcome.Failed -> toast(getString(R.string.delete_failed))
+            }
+        }
+    }
+
+    private fun removeCurrent() {
+        viewModel.removeAt(current)
+        adapter.notifyItemRemoved(current)
+        if (viewModel.state.value?.ids.isNullOrEmpty()) finish() else updateTitle()
+    }
+
+    private fun openInfoSheet() {
+        val item = currentItem() ?: return
+        fillSheet(item)
+        val panel = findViewById<View>(R.id.info_panel)
+        panel.layoutParams = panel.layoutParams.apply {
+            height = android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+        }
+        setSheetEditMode(false)
+        findViewById<View>(R.id.sheet_scrim).visibility = View.VISIBLE
+        panel.visibility = View.VISIBLE
+        panel.post {
+            panel.translationY = panel.height.toFloat()
+            panel.animate().translationY(0f).setDuration(220).start()
+        }
+    }
+
+    private fun closeInfoSheet(animate: Boolean = true) {
+        val panel = findViewById<View>(R.id.info_panel)
+        if (panel.visibility != View.VISIBLE) return
+        if (animate) {
+            panel.animate().translationY(panel.height.toFloat()).setDuration(160)
+                .withEndAction {
+                    panel.visibility = View.GONE
+                    panel.translationY = 0f
+                }.start()
+        } else {
+            panel.animate().cancel()
+            panel.visibility = View.GONE
+            panel.translationY = 0f
+        }
+        findViewById<View>(R.id.sheet_scrim).visibility = View.GONE
+    }
+
+    private fun setSheetEditMode(enabled: Boolean) {
+        sheetEditMode = enabled
+        val name = findViewById<EditText>(R.id.edit_name)
+        name.isEnabled = enabled
+        findViewById<View>(R.id.btn_save_info).visibility =
+            if (enabled) View.VISIBLE else View.GONE
+        findViewById<TextView>(R.id.edit_date).isClickable = enabled
+        // The pencil only enables editing; the keyboard opens when the user
+        // taps the name field itself.
+        val imm = getSystemService(INPUT_METHOD_SERVICE)
+            as android.view.inputmethod.InputMethodManager
+        if (!enabled) {
+            imm.hideSoftInputFromWindow(name.windowToken, 0)
+        }
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    private fun setupSheetDrag() {
+        val panel = findViewById<View>(R.id.info_panel)
+        var downY = 0f
+        var dragging = false
+        var tracker: android.view.VelocityTracker? = null
+        panel.setOnTouchListener { v, e ->
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    downY = e.rawY
+                    dragging = false
+                    tracker?.recycle()
+                    tracker = android.view.VelocityTracker.obtain()
+                    tracker?.addMovement(e)
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    tracker?.addMovement(e)
+                    val dy = e.rawY - downY
+                    if (!dragging && dy > touchSlop) dragging = true
+                    if (dragging) v.translationY = dy.coerceAtLeast(0f)
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> if (dragging) {
+                    val dy = (e.rawY - downY).coerceAtLeast(0f)
+                    tracker?.computeCurrentVelocity(1000)
+                    val vy = tracker?.yVelocity ?: 0f
+                    tracker?.recycle()
+                    tracker = null
+                    if (dy > v.height * 0.25f || vy > FLING_VELOCITY) closeInfoSheet()
+                    else v.animate().translationY(0f).setDuration(140).start()
+                    dragging = false
+                }
+            }
+            false
+        }
+    }
+
+    private fun fillSheet(item: com.temzit.gallery.data.media.MediaItem) {
+        sheetDate = item.dateTaken
+        findViewById<EditText>(R.id.edit_name).setText(item.displayName ?: "")
+        findViewById<TextView>(R.id.edit_date).text = formatDateTime(sheetDate)
+        findViewById<TextView>(R.id.info_size).text = formatSize(item.size)
+        findViewById<TextView>(R.id.info_dimensions).text =
+            if (item.width > 0) "${item.width} × ${item.height}" else getString(R.string.unknown)
+        val durationRow = findViewById<View>(R.id.info_duration_row)
+        if (item.type == MediaType.VIDEO && item.durationMs > 0) {
+            durationRow.visibility = View.VISIBLE
+            findViewById<TextView>(R.id.info_duration).text = formatDuration(item.durationMs)
+        } else {
+            durationRow.visibility = View.GONE
+        }
+        val pathView = findViewById<TextView>(R.id.info_path)
+        pathView.text = item.bucketName ?: "…"
+        lifecycleScope.launch {
+            val full = viewModel.pathFor(item)
+            val folder = full?.substringBeforeLast('/')
+                ?.removePrefix("/storage/emulated/0/")
+                ?.ifBlank { null }
+            pathView.text = folder ?: item.bucketName ?: getString(R.string.unknown)
+        }
+    }
+
+    private fun pickSheetDate() {
+        if (!sheetEditMode) return
+        val item = currentItem() ?: return
+        val cal = Calendar.getInstance().apply { timeInMillis = sheetDate }
+        DatePickerDialog(
+            this,
+            { _, year, month, day ->
+                cal.set(year, month, day)
+                sheetDate = cal.timeInMillis
+                findViewById<TextView>(R.id.edit_date).text = formatDateTime(sheetDate)
+            },
+            cal.get(Calendar.YEAR), cal.get(Calendar.MONTH), cal.get(Calendar.DAY_OF_MONTH)
+        ).show()
+    }
+
+    private fun saveInfo() {
+        val item = currentItem() ?: return
+        val origName = item.displayName.orEmpty()
+        val ext = origName.substringAfterLast('.', "")
+        var newName = findViewById<EditText>(R.id.edit_name).text.toString().trim()
+            .ifEmpty { null }
+        if (newName != null && ext.isNotEmpty() && !newName.endsWith(".$ext", ignoreCase = true)) {
+            newName = "$newName.$ext"
+        }
+        if (newName != null && (newName.contains('/') || newName.contains('\\'))) {
+            toast(getString(R.string.save_failed))
+            return
+        }
+        val nameChanged = newName != null && newName != origName
+        val newDate = if (sheetDate != item.dateTaken) sheetDate else null
+        if (!nameChanged && newDate == null) {
+            closeInfoSheet()
+            return
+        }
+        val finalName = if (nameChanged) newName else null
+        lifecycleScope.launch {
+            when (val outcome = viewModel.editMedia(item, finalName, newDate)) {
+                is MediaStoreSource.EditOutcome.NeedsApproval -> {
+                    pendingEdit = PendingEdit(item, finalName, newDate)
+                    editLauncher.launch(
+                        androidx.activity.result.IntentSenderRequest.Builder(outcome.sender).build()
+                    )
+                }
+                MediaStoreSource.EditOutcome.Done ->
+                    onEdited(PendingEdit(item, finalName, newDate))
+                MediaStoreSource.EditOutcome.Failed -> toast(getString(R.string.save_failed))
+            }
+        }
+    }
+
+    private fun onEdited(edit: PendingEdit) {
+        viewModel.patchCache(current, edit.name, edit.date)
+        updateTitle()
+        currentItem()?.let { fillSheet(it) }
+        toast(getString(R.string.edit_saved))
+    }
+
+    private fun toggleBars() {
+        val top = findViewById<View>(R.id.top_bar)
+        val show = top.visibility != View.VISIBLE
+        top.visibility = if (show) View.VISIBLE else View.GONE
+        val controller = WindowInsetsControllerCompat(window, window.decorView)
+        if (show) controller.show(WindowInsetsCompat.Type.systemBars())
+        else controller.hide(WindowInsetsCompat.Type.systemBars())
+    }
+
+    /**
+     * Slop-based directional routing (vertical vs horizontal decided after a
+     * small movement) with live drag tracking: the sheet and the photo follow
+     * the finger continuously, and the release decision uses distance plus a
+     * modest fling velocity. Runs at dispatch level so PhotoView's
+     * requestDisallowInterceptTouchEvent cannot swallow vertical drags.
+     */
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        val sheetOpen = findViewById<View>(R.id.info_panel).visibility == View.VISIBLE
+        when (ev.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                gesture = ViewerGesture.NONE
+                gestureDownX = ev.rawX
+                gestureDownY = ev.rawY
+                gestureDownInSheet = false
+                dragTracker?.recycle()
+                dragTracker = null
+                if (sheetOpen) {
+                    val panel = findViewById<View>(R.id.info_panel)
+                    val rect = android.graphics.Rect()
+                    panel.getGlobalVisibleRect(rect)
+                    gestureDownInSheet = rect.contains(ev.rawX.toInt(), ev.rawY.toInt())
+                }
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (ev.pointerCount > 1) {
+                    when (gesture) {
+                        ViewerGesture.VERTICAL_DISMISS -> settleDismiss(snapBack = true)
+                        ViewerGesture.SHEET_DRAG -> abortSheetDrag()
+                        else -> {}
+                    }
+                    releaseTracker()
+                    gesture = ViewerGesture.NONE
+                } else when (gesture) {
+                    ViewerGesture.NONE -> {
+                        val dy = ev.rawY - gestureDownY
+                        val dx = ev.rawX - gestureDownX
+                        if (abs(dy) > touchSlop && abs(dy) > abs(dx) && currentScale <= 1.02f) {
+                            if (sheetOpen) {
+                                if (dy > touchSlop && !gestureDownInSheet) {
+                                    beginSheetDrag(opening = false, ev = ev)
+                                    return true
+                                }
+                            } else if (dy < 0) {
+                                beginSheetDrag(opening = true, ev = ev)
+                                return true
+                            } else {
+                                gesture = ViewerGesture.VERTICAL_DISMISS
+                                cancelChildren(ev)
+                                lockPagerHorizontal()
+                                startTracker(ev)
+                                applyDismissDrag(dy)
+                                return true
+                            }
+                        } else if (abs(dx) > touchSlop && abs(dx) > abs(dy)) {
+                            gesture = ViewerGesture.HORIZONTAL
+                        }
+                    }
+                    ViewerGesture.VERTICAL_DISMISS -> {
+                        dragTracker?.addMovement(ev)
+                        applyDismissDrag((ev.rawY - gestureDownY).coerceAtLeast(0f))
+                        return true
+                    }
+                    ViewerGesture.SHEET_DRAG -> {
+                        dragTracker?.addMovement(ev)
+                        val panel = findViewById<View>(R.id.info_panel)
+                        val h = measureSheetHeight()
+                        val dy = ev.rawY - gestureDownY
+                        panel.translationY = if (sheetDragOpening) {
+                            (h + dy).coerceIn(0f, h.toFloat())
+                        } else {
+                            dy.coerceIn(0f, h.toFloat())
+                        }
+                        return true
+                    }
+                    else -> {}
+                }
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                when (gesture) {
+                    ViewerGesture.VERTICAL_DISMISS -> {
+                        val dy = (ev.rawY - gestureDownY).coerceAtLeast(0f)
+                        val vy = trackedVelocity()
+                        gesture = ViewerGesture.NONE
+                        val close = dy > pager.height * DISMISS_DISTANCE || vy > FLING_VELOCITY
+                        settleDismiss(snapBack = !close)
+                        return true
+                    }
+                    ViewerGesture.SHEET_DRAG -> {
+                        val vy = trackedVelocity()
+                        gesture = ViewerGesture.NONE
+                        settleSheetDrag(vy)
+                        return true
+                    }
+                    else -> gesture = ViewerGesture.NONE
+                }
+            }
+        }
+        return super.dispatchTouchEvent(ev)
+    }
+
+    private val sheetHalfHeight: Int
+        get() = resources.displayMetrics.heightPixels / 2
+
+    private fun measureSheetHeight(): Int {
+        val panel = findViewById<View>(R.id.info_panel)
+        if (panel.height > 0) return panel.height
+        if (panel.measuredHeight > 0) return panel.measuredHeight
+        panel.measure(
+            View.MeasureSpec.makeMeasureSpec(
+                resources.displayMetrics.widthPixels, View.MeasureSpec.EXACTLY
+            ),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        )
+        return panel.measuredHeight.takeIf { it > 0 } ?: sheetHalfHeight
+    }
+
+    private fun lockPagerHorizontal() {
+        pager.isUserInputEnabled = false
+        (pager.getChildAt(0) as? RecyclerView)?.stopScroll()
+        pager.setCurrentItem(pager.currentItem, false)
+        pager.translationX = 0f
+    }
+
+    private fun cancelChildren(ev: MotionEvent) {
+        val cancel = MotionEvent.obtain(ev)
+        cancel.action = MotionEvent.ACTION_CANCEL
+        super.dispatchTouchEvent(cancel)
+        cancel.recycle()
+    }
+
+    private fun startTracker(ev: MotionEvent) {
+        dragTracker?.recycle()
+        dragTracker = android.view.VelocityTracker.obtain()
+        dragTracker?.addMovement(ev)
+    }
+
+    private fun trackedVelocity(): Float {
+        dragTracker?.computeCurrentVelocity(1000)
+        val vy = dragTracker?.yVelocity ?: 0f
+        releaseTracker()
+        return vy
+    }
+
+    private fun releaseTracker() {
+        dragTracker?.recycle()
+        dragTracker = null
+    }
+
+    private fun beginSheetDrag(opening: Boolean, ev: MotionEvent) {
+        gesture = ViewerGesture.SHEET_DRAG
+        sheetDragOpening = opening
+        cancelChildren(ev)
+        lockPagerHorizontal()
+        startTracker(ev)
+        if (opening) {
+            currentItem()?.let { fillSheet(it) }
+            val panel = findViewById<View>(R.id.info_panel)
+            panel.layoutParams = panel.layoutParams.apply {
+                height = android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+            }
+            setSheetEditMode(false)
+            findViewById<View>(R.id.sheet_scrim).visibility = View.VISIBLE
+            panel.visibility = View.VISIBLE
+            panel.translationY = measureSheetHeight().toFloat()
+        }
+    }
+
+    private fun settleSheetDrag(vy: Float) {
+        pager.isUserInputEnabled = true
+        val panel = findViewById<View>(R.id.info_panel)
+        val h = measureSheetHeight().toFloat()
+        if (sheetDragOpening) {
+            val revealed = h - panel.translationY
+            if (revealed > h * 0.35f || vy < -FLING_VELOCITY) {
+                panel.animate().translationY(0f).setDuration(160).start()
+            } else {
+                panel.animate().translationY(h).setDuration(160).withEndAction {
+                    panel.visibility = View.GONE
+                    panel.translationY = 0f
+                    findViewById<View>(R.id.sheet_scrim).visibility = View.GONE
+                }.start()
+            }
+        } else {
+            if (panel.translationY > h * 0.25f || vy > FLING_VELOCITY) closeInfoSheet()
+            else panel.animate().translationY(0f).setDuration(160).start()
+        }
+    }
+
+    private fun abortSheetDrag() {
+        pager.isUserInputEnabled = true
+        val panel = findViewById<View>(R.id.info_panel)
+        if (sheetDragOpening) {
+            val h = measureSheetHeight().toFloat()
+            panel.animate().translationY(h).setDuration(140).withEndAction {
+                panel.visibility = View.GONE
+                panel.translationY = 0f
+                findViewById<View>(R.id.sheet_scrim).visibility = View.GONE
+            }.start()
+        } else {
+            panel.animate().translationY(0f).setDuration(140).start()
+        }
+    }
+
+    private fun applyDismissDrag(dy: Float) {
+        pager.translationY = dy
+        pager.translationX = 0f
+        pager.alpha = 1f - (dy / (pager.height * 1.4f)).coerceIn(0f, 0.7f)
+        setChromeAlpha(1f - (dy / (pager.height * 0.85f)).coerceIn(0f, 1f))
+    }
+
+    private fun setChromeAlpha(a: Float) {
+        val v = a.coerceIn(0f, 1f)
+        findViewById<View>(R.id.root).background?.mutate()?.alpha = (v * 255).toInt()
+        findViewById<View>(R.id.top_bar).alpha = v
+    }
+
+    private fun animateChromeAlpha(to: Float) {
+        val root = findViewById<View>(R.id.root)
+        val topBar = findViewById<View>(R.id.top_bar)
+        android.animation.ValueAnimator.ofFloat(topBar.alpha, to).apply {
+            duration = 140
+            addUpdateListener {
+                val v = it.animatedValue as Float
+                root.background?.mutate()?.alpha = (v.coerceIn(0f, 1f) * 255).toInt()
+                topBar.alpha = v
+            }
+            start()
+        }
+    }
+
+    private fun settleDismiss(snapBack: Boolean) {
+        if (snapBack) {
+            pager.animate().translationY(0f).alpha(1f).setDuration(140)
+                .withEndAction { pager.isUserInputEnabled = true }.start()
+            animateChromeAlpha(1f)
+        } else {
+            pager.animate().translationY(pager.height.toFloat()).alpha(0f)
+                .setDuration(140).withEndAction {
+                    finish()
+                    overridePendingTransition(0, 0)
+                }.start()
+            animateChromeAlpha(0f)
+        }
+    }
+
+    override fun onDestroy() {
+        adapter.releaseAll()
+        super.onDestroy()
+    }
+
+    companion object {
+        private const val FLING_VELOCITY = 900f
+        private const val DISMISS_DISTANCE = 0.09f
+        const val EXTRA_BUCKET_IDS = "bucket_ids"
+        const val EXTRA_START_ID = "start_id"
+        const val EXTRA_QUERY = "query"
+        const val EXTRA_SORT = "sort"
+        const val EXTRA_FAVORITES = "favorites"
+        const val EXTRA_FILTER = "filter"
+
+        fun start(
+            context: Context,
+            favoritesOnly: Boolean,
+            bucketIds: List<Long>?,
+            startId: Long,
+            query: String? = null,
+            sort: MediaSort = MediaSort.DATE_DESC,
+            mediaFilter: MediaFilter = MediaFilter.ALL
+        ) {
+            context.startActivity(Intent(context, ViewerActivity::class.java).apply {
+                putExtra(EXTRA_BUCKET_IDS, bucketIds?.toLongArray())
+                putExtra(EXTRA_START_ID, startId)
+                putExtra(EXTRA_QUERY, query)
+                putExtra(EXTRA_SORT, sort.ordinal)
+                putExtra(EXTRA_FAVORITES, favoritesOnly)
+                putExtra(EXTRA_FILTER, mediaFilter.ordinal)
+            })
+        }
+    }
+}

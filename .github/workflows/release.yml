@@ -1,0 +1,57 @@
+name: Build and release APK
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+      - name: Install Android SDK
+        run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"'
+      - name: Restore signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.ALMAARED_KEYSTORE_B64 }}
+        run: |
+          test -n "$KEYSTORE_B64"
+          echo "$KEYSTORE_B64" | base64 -d > almaared.keystore
+      - name: Build release APK
+        env:
+          ALMAARED_STORE_PASS: ${{ secrets.ALMAARED_STORE_PASS }}
+          ALMAARED_KEY_PASS: ${{ secrets.ALMAARED_KEY_PASS }}
+        run: gradle assembleRelease --no-daemon --info -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8"
+      - name: Verify signature
+        run: |
+          APK=app/build/outputs/apk/release/app-release.apk
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$BT/apksigner" verify --print-certs "$APK" | tee /tmp/apk-cert.txt
+          grep -Fqi "1574a516e2d2708ba288c7c0ad35577646083face1e6f0b5ee9722802ab9be3f" /tmp/apk-cert.txt
+          VN=$(grep -m1 versionName app/build.gradle | sed 's/.*"\(.*\)".*/\1/')
+          cp "$APK" "Almaared-$VN.apk"
+          echo "VN=$VN" >> "$GITHUB_ENV"
+      - name: Remove key from runner
+        if: always()
+        run: rm -f almaared.keystore
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="v$VN"
+          if gh release view "$TAG"; then
+            gh release upload "$TAG" "Almaared-$VN.apk" --clobber
+          else
+            gh release create "$TAG" "Almaared-$VN.apk" --target "$GITHUB_SHA" --title "Almaared $VN" --notes "Signed release APK, same signing key as earlier versions."
+          fi

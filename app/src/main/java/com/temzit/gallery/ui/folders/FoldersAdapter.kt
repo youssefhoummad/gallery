@@ -1,0 +1,57 @@
+package com.temzit.gallery.ui.folders
+
+import android.view.LayoutInflater
+import android.view.ViewGroup
+import android.widget.ImageView
+import android.widget.TextView
+import androidx.recyclerview.widget.DiffUtil
+import androidx.recyclerview.widget.ListAdapter
+import androidx.recyclerview.widget.RecyclerView
+import com.temzit.gallery.R
+import com.temzit.gallery.data.media.FolderInfo
+import com.temzit.gallery.util.ThumbnailLoader
+
+class FoldersAdapter(
+    private val onClick: (FolderInfo) -> Unit
+) : ListAdapter<FolderInfo, FoldersAdapter.Holder>(DIFF) {
+
+    var gridMode = false
+
+    inner class Holder(parent: ViewGroup, viewType: Int) : RecyclerView.ViewHolder(
+        LayoutInflater.from(parent.context).inflate(
+            if (viewType == 1) R.layout.item_folder_grid else R.layout.item_folder, parent, false
+        )
+    ) {
+        private val cover: ImageView = itemView.findViewById(R.id.cover)
+        private val name: TextView = itemView.findViewById(R.id.name)
+        private val count: TextView = itemView.findViewById(R.id.count)
+
+        init {
+            if (gridMode) {
+                cover.post {
+                    val w = cover.width
+                    if (w > 0) cover.layoutParams = cover.layoutParams.apply { height = w }
+                }
+            }
+        }
+
+        fun bind(folder: FolderInfo) {
+            ThumbnailLoader.load(cover, folder.coverUri)
+            name.text = folder.name
+            count.text = itemView.context.getString(R.string.items_count, folder.count)
+            itemView.setOnClickListener { onClick(folder) }
+        }
+    }
+
+    override fun getItemViewType(position: Int) = if (gridMode) 1 else 0
+
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) = Holder(parent, viewType)
+    override fun onBindViewHolder(holder: Holder, position: Int) = holder.bind(getItem(position))
+
+    companion object {
+        val DIFF = object : DiffUtil.ItemCallback<FolderInfo>() {
+            override fun areItemsTheSame(a: FolderInfo, b: FolderInfo) = a.bucketId == b.bucketId
+            override fun areContentsTheSame(a: FolderInfo, b: FolderInfo) = a == b
+        }
+    }
+}

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="bar_pill">#F2000000</color>
+    <color name="tab_highlight">#004A77</color>
+    <color name="tab_text_active">#C2E7FF</color>
+    <color name="tab_text_inactive">#CAC4D0</color>
+    <color name="search_pill_bg">#F2000000</color>
+    <color name="selection_overlay">#80004A77</color>
+    <color name="selection_bar_bg">#E61C1B1F</color>
+    <color name="selection_bar_content">#E3E2E6</color>
+    <color name="accent">#A8C7FA</color>
+    <color name="thumb_placeholder">#2A2A2E</color>
+</resources>

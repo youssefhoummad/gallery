@@ -1,0 +1,440 @@
+package com.temzit.gallery.data.media
+
+import android.content.ContentUris
+import android.content.ContentValues
+import android.content.Context
+import android.content.IntentSender
+import android.net.Uri
+import android.os.Build
+import android.provider.MediaStore
+import dagger.hilt.android.qualifiers.ApplicationContext
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+@Singleton
+class MediaStoreSource @Inject constructor(
+    @ApplicationContext private val context: Context
+) {
+    private val resolver get() = context.contentResolver
+
+    private val filesUri: Uri = MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL)
+
+    private fun itemUri(id: Long, type: MediaType): Uri {
+        val base = if (type == MediaType.VIDEO) {
+            MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL)
+        } else {
+            MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL)
+        }
+        return ContentUris.withAppendedId(base, id)
+    }
+
+    /** Lightweight id+date+type snapshot of the library, in the requested order. */
+    suspend fun querySnapshot(
+        bucketIds: List<Long>? = null,
+        query: String? = null,
+        sort: MediaSort = MediaSort.DATE_DESC,
+        favoritesOnly: Boolean = false,
+        mediaFilter: MediaFilter = MediaFilter.ALL
+    ): List<IdDate> = withContext(Dispatchers.IO) {
+        if (favoritesOnly && Build.VERSION.SDK_INT < 29) return@withContext emptyList()
+        val projection = arrayOf(
+            MediaStore.Files.FileColumns._ID,
+            MediaStore.Files.FileColumns.DATE_TAKEN,
+            MediaStore.Files.FileColumns.DATE_ADDED,
+            MediaStore.Files.FileColumns.MEDIA_TYPE,
+            MediaStore.Files.FileColumns.DISPLAY_NAME,
+            MediaStore.Files.FileColumns.SIZE
+        )
+        val dateRanges = if (query.isNullOrBlank()) null else DateQuery.parse(query)
+        var selection = when (mediaFilter) {
+            MediaFilter.IMAGES -> "media_type = ?"
+            MediaFilter.VIDEOS -> "media_type = ?"
+            MediaFilter.ALL -> "(media_type = ? OR media_type = ?)"
+        }
+        val args = mutableListOf<String>()
+        when (mediaFilter) {
+            MediaFilter.IMAGES -> args += MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE.toString()
+            MediaFilter.VIDEOS -> args += MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO.toString()
+            MediaFilter.ALL -> {
+                args += MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE.toString()
+                args += MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO.toString()
+            }
+        }
+        if (!bucketIds.isNullOrEmpty()) {
+            selection += " AND bucket_id IN (" + bucketIds.joinToString(",") + ")"
+        }
+        if (favoritesOnly) {
+            selection += " AND is_favorite = 1"
+        }
+        if (!query.isNullOrBlank()) {
+            if (dateRanges == null) {
+                selection += " AND ${MediaStore.Files.FileColumns.DISPLAY_NAME} LIKE ?"
+                args += "%${query.trim()}%"
+            }
+            // Date searches are filtered in Kotlin below: MediaProvider rejects date columns
+            // inside a hand-built selection ("Invalid token date_taken").
+        }
+        val order = when (sort) {
+            MediaSort.DATE_DESC -> "${MediaStore.MediaColumns.DATE_TAKEN} DESC, ${MediaStore.MediaColumns._ID} DESC"
+            MediaSort.DATE_ASC -> "${MediaStore.MediaColumns.DATE_TAKEN} ASC, ${MediaStore.MediaColumns._ID} ASC"
+            MediaSort.NAME -> "${MediaStore.Files.FileColumns.DISPLAY_NAME} COLLATE NOCASE ASC, ${MediaStore.MediaColumns._ID} ASC"
+            MediaSort.SIZE -> "${MediaStore.Files.FileColumns.SIZE} DESC, ${MediaStore.MediaColumns._ID} DESC"
+        }
+        val out = ArrayList<IdDate>(4096)
+        resolver.query(filesUri, projection, selection, args.toTypedArray(), order)?.use { c ->
+            val idIx = c.getColumnIndexOrThrow(MediaStore.Files.FileColumns._ID)
+            val dtIx = c.getColumnIndexOrThrow(MediaStore.Files.FileColumns.DATE_TAKEN)
+            val daIx = c.getColumnIndexOrThrow(MediaStore.Files.FileColumns.DATE_ADDED)
+            val mtIx = c.getColumnIndexOrThrow(MediaStore.Files.FileColumns.MEDIA_TYPE)
+            while (c.moveToNext()) {
+                var taken = c.getLong(dtIx)
+                if (taken <= 0L) taken = c.getLong(daIx) * 1000L
+                val type = if (c.getInt(mtIx) == MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO)
+                    MediaType.VIDEO else MediaType.IMAGE
+                if (dateRanges != null) {
+                    val nm = c.getString(c.getColumnIndexOrThrow(MediaStore.Files.FileColumns.DISPLAY_NAME)) ?: ""
+                    val inRange = dateRanges.any { taken >= it.from && taken < it.to }
+                    if (!inRange && !nm.contains(query!!.trim(), ignoreCase = true)) continue
+                }
+                out.add(IdDate(c.getLong(idIx), taken, type))
+            }
+        }
+        // Items without DATE_TAKEN sort last in SQL; re-sort with the date-added fallback.
+        when (sort) {
+            MediaSort.DATE_DESC -> out.sortWith(compareByDescending<IdDate> { it.dateTaken }.thenByDescending { it.id })
+            MediaSort.DATE_ASC -> out.sortWith(compareBy<IdDate> { it.dateTaken }.thenBy { it.id })
+            else -> {}
+        }
+        out
+    }
+
+    /** Full rows for a page of ids, preserving the given order. */
+    suspend fun queryByIds(ids: List<Long>): List<MediaItem> = withContext(Dispatchers.IO) {
+        if (ids.isEmpty()) return@withContext emptyList()
+        val projection = arrayOf(
+            MediaStore.Files.FileColumns._ID,
+            MediaStore.Files.FileColumns.DATE_TAKEN,
+            MediaStore.Files.FileColumns.DATE_ADDED,
+            MediaStore.Files.FileColumns.MEDIA_TYPE,
+            MediaStore.Files.FileColumns.BUCKET_ID,
+            MediaStore.Files.FileColumns.BUCKET_DISPLAY_NAME,
+            MediaStore.Files.FileColumns.DISPLAY_NAME,
+            MediaStore.Files.FileColumns.SIZE,
+            MediaStore.Files.FileColumns.WIDTH,
+            MediaStore.Files.FileColumns.HEIGHT,
+            MediaStore.Files.FileColumns.MIME_TYPE,
+            "duration"
+        )
+        val byId = HashMap<Long, MediaItem>(ids.size * 2)
+        ids.chunked(400).forEach { chunk ->
+            val placeholders = chunk.joinToString(",") { "?" }
+            resolver.query(
+                filesUri, projection, "_id IN ($placeholders)",
+                chunk.map { it.toString() }.toTypedArray(), null
+            )?.use { c ->
+                val idIx = c.getColumnIndexOrThrow(MediaStore.Files.FileColumns._ID)
+                val dtIx = c.getColumnIndexOrThrow(MediaStore.Files.FileColumns.DATE_TAKEN)
+                val daIx = c.getColumnIndexOrThrow(MediaStore.Files.FileColumns.DATE_ADDED)
+                val mtIx = c.getColumnIndexOrThrow(MediaStore.Files.FileColumns.MEDIA_TYPE)
+                val bIdIx = c.getColumnIndexOrThrow(MediaStore.Files.FileColumns.BUCKET_ID)
+                val bNameIx = c.getColumnIndexOrThrow(MediaStore.Files.FileColumns.BUCKET_DISPLAY_NAME)
+                val nameIx = c.getColumnIndexOrThrow(MediaStore.Files.FileColumns.DISPLAY_NAME)
+                val sizeIx = c.getColumnIndexOrThrow(MediaStore.Files.FileColumns.SIZE)
+                val wIx = c.getColumnIndexOrThrow(MediaStore.Files.FileColumns.WIDTH)
+                val hIx = c.getColumnIndexOrThrow(MediaStore.Files.FileColumns.HEIGHT)
+                val mimeIx = c.getColumnIndexOrThrow(MediaStore.Files.FileColumns.MIME_TYPE)
+                val durIx = c.getColumnIndex("duration")
+                while (c.moveToNext()) {
+                    val id = c.getLong(idIx)
+                    var taken = c.getLong(dtIx)
+                    if (taken <= 0L) taken = c.getLong(daIx) * 1000L
+                    val type = if (c.getInt(mtIx) == MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO)
+                        MediaType.VIDEO else MediaType.IMAGE
+                    byId[id] = MediaItem(
+                        id = id,
+                        uri = itemUri(id, type),
+                        dateTaken = taken,
+                        type = type,
+                        durationMs = if (durIx >= 0 && !c.isNull(durIx)) c.getLong(durIx) else 0L,
+                        bucketId = c.getLong(bIdIx),
+                        bucketName = c.getString(bNameIx),
+                        displayName = c.getString(nameIx),
+                        size = if (c.isNull(sizeIx)) 0L else c.getLong(sizeIx),
+                        width = if (c.isNull(wIx)) 0 else c.getInt(wIx),
+                        height = if (c.isNull(hIx)) 0 else c.getInt(hIx),
+                        mimeType = c.getString(mimeIx)
+                    )
+                }
+            }
+        }
+        ids.mapNotNull { byId[it] }
+    }
+
+    suspend fun queryFolders(): List<FolderInfo> = withContext(Dispatchers.IO) {
+        val projection = arrayOf(
+            MediaStore.Files.FileColumns._ID,
+            MediaStore.Files.FileColumns.BUCKET_ID,
+            MediaStore.Files.FileColumns.BUCKET_DISPLAY_NAME,
+            MediaStore.Files.FileColumns.MEDIA_TYPE,
+            MediaStore.Files.FileColumns.DATE_TAKEN
+        )
+        val selection = "(media_type = ? OR media_type = ?)"
+        val args = arrayOf(
+            MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE.toString(),
+            MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO.toString()
+        )
+        data class Acc(var count: Int, var latest: Long, var coverId: Long, var coverType: MediaType, var name: String)
+        val map = LinkedHashMap<Long, Acc>()
+        resolver.query(filesUri, projection, selection, args, "${MediaStore.MediaColumns.DATE_TAKEN} DESC, ${MediaStore.MediaColumns._ID} DESC")?.use { c ->
+            val idIx = c.getColumnIndexOrThrow(MediaStore.Files.FileColumns._ID)
+            val bIx = c.getColumnIndexOrThrow(MediaStore.Files.FileColumns.BUCKET_ID)
+            val nIx = c.getColumnIndexOrThrow(MediaStore.Files.FileColumns.BUCKET_DISPLAY_NAME)
+            val mIx = c.getColumnIndexOrThrow(MediaStore.Files.FileColumns.MEDIA_TYPE)
+            val dIx = c.getColumnIndexOrThrow(MediaStore.Files.FileColumns.DATE_TAKEN)
+            while (c.moveToNext()) {
+                val bucket = c.getLong(bIx)
+                val type = if (c.getInt(mIx) == MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO)
+                    MediaType.VIDEO else MediaType.IMAGE
+                val taken = c.getLong(dIx)
+                val acc = map.getOrPut(bucket) {
+                    Acc(0, -1L, 0L, MediaType.IMAGE, c.getString(nIx) ?: "")
+                }
+                acc.count++
+                if (taken >= acc.latest) {
+                    acc.latest = taken
+                    acc.coverId = c.getLong(idIx)
+                    acc.coverType = type
+                }
+            }
+        }
+        map.entries.map { (bucket, acc) ->
+            FolderInfo(
+                bucketId = bucket,
+                name = acc.name.ifBlank { bucket.toString() },
+                count = acc.count,
+                coverUri = if (acc.coverId != 0L) itemUri(acc.coverId, acc.coverType) else null,
+                coverIsVideo = acc.coverType == MediaType.VIDEO
+            )
+        }.sortedByDescending { it.count }
+    }
+
+    /**
+     * Resolves a URI handed in from another app (ACTION_VIEW / ACTION_SEND)
+     * to a MediaItem. MediaStore URIs (content://media/...) and file paths
+     * known to MediaStore resolve to full items (so the folder can be
+     * swiped); anything else becomes a single ad-hoc item built from the
+     * URI's metadata, with bucketId -1 (no folder context).
+     */
+    suspend fun resolveExternal(uri: Uri, typeHint: String?): MediaItem? = withContext(Dispatchers.IO) {
+        // 1) MediaStore content uri: parse the id directly.
+        if (uri.authority == "media" || (uri.authority ?: "").startsWith("com.android.providers.media")) {
+            val id = runCatching { ContentUris.parseId(uri) }.getOrDefault(-1L)
+            if (id >= 0) queryByIds(listOf(id)).firstOrNull()?.let { return@withContext it }
+        }
+        // 2) file:// path known to MediaStore.
+        if (uri.scheme == "file") {
+            uri.path?.let { path ->
+                resolver.query(
+                    filesUri, arrayOf(MediaStore.Files.FileColumns._ID),
+                    "${MediaStore.Files.FileColumns.DATA} = ?", arrayOf(path), null
+                )?.use { c ->
+                    if (c.moveToFirst()) {
+                        queryByIds(listOf(c.getLong(0))).firstOrNull()?.let { return@withContext it }
+                    }
+                }
+            }
+        }
+        // 3) Ad-hoc single item.
+        val mime = typeHint
+            ?: runCatching { resolver.getType(uri) }.getOrNull()
+            ?: uri.toString().substringAfterLast('.', "").let { ext ->
+                android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext.lowercase())
+            }
+        val type = when {
+            mime?.startsWith("video/") == true -> MediaType.VIDEO
+            mime?.startsWith("image/") == true -> MediaType.IMAGE
+            else -> return@withContext null
+        }
+        var name: String? = null
+        var size = 0L
+        if (uri.scheme == "content") {
+            runCatching {
+                resolver.query(uri, null, null, null, null)?.use { c ->
+                    val nIx = c.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+                    val sIx = c.getColumnIndex(android.provider.OpenableColumns.SIZE)
+                    if (c.moveToFirst()) {
+                        if (nIx >= 0) name = c.getString(nIx)
+                        if (sIx >= 0 && !c.isNull(sIx)) size = c.getLong(sIx)
+                    }
+                }
+            }
+        }
+        if (name == null) name = uri.lastPathSegment
+        MediaItem(
+            id = -1L,
+            uri = uri,
+            dateTaken = System.currentTimeMillis(),
+            type = type,
+            durationMs = 0L,
+            bucketId = -1L,
+            bucketName = null,
+            displayName = name,
+            size = size,
+            width = 0,
+            height = 0,
+            mimeType = mime
+        )
+    }
+
+    /** Best-effort filesystem path; empty on newer Android when not available. */
+    suspend fun resolvePath(item: MediaItem): String? = withContext(Dispatchers.IO) {
+        try {
+            resolver.query(
+                filesUri, arrayOf(MediaStore.Files.FileColumns.DATA),
+                "_id = ?", arrayOf(item.id.toString()), null
+            )?.use { c ->
+                if (c.moveToFirst()) c.getString(0) else null
+            }
+        } catch (_: Exception) { null }
+    }
+
+
+    sealed class EditOutcome {
+        data class NeedsApproval(val sender: IntentSender) : EditOutcome()
+        data object Done : EditOutcome()
+        data object Failed : EditOutcome()
+    }
+
+    /** Prepares an edit (rename and/or date-taken). On API 30+ the system write
+     *  consent dialog is required first; call [performEdit] after approval. */
+    suspend fun editMedia(uri: Uri, newName: String?, newDateTaken: Long?): EditOutcome =
+        withContext(Dispatchers.IO) {
+            if (Build.VERSION.SDK_INT >= 30) {
+                return@withContext try {
+                    EditOutcome.NeedsApproval(
+                        MediaStore.createWriteRequest(resolver, listOf(uri)).intentSender
+                    )
+                } catch (_: Exception) { EditOutcome.Failed }
+            }
+            return@withContext try {
+                if (performEdit(uri, newName, newDateTaken)) EditOutcome.Done else EditOutcome.Failed
+            } catch (e: SecurityException) {
+                if (Build.VERSION.SDK_INT == 29 && e is android.app.RecoverableSecurityException) {
+                    EditOutcome.NeedsApproval(e.userAction.actionIntent.intentSender)
+                } else EditOutcome.Failed
+            } catch (_: Exception) { EditOutcome.Failed }
+        }
+
+    suspend fun performEdit(uri: Uri, newName: String?, newDateTaken: Long?): Boolean =
+        withContext(Dispatchers.IO) {
+            val values = ContentValues()
+            if (newName != null) values.put(MediaStore.MediaColumns.DISPLAY_NAME, newName)
+            if (newDateTaken != null) values.put(MediaStore.MediaColumns.DATE_TAKEN, newDateTaken)
+            if (values.size() == 0) return@withContext true
+            try { resolver.update(uri, values, null, null) > 0 } catch (_: Exception) { false }
+        }
+
+    sealed class DeleteOutcome {
+        data class NeedsApproval(val sender: IntentSender) : DeleteOutcome()
+        data class Deleted(val count: Int) : DeleteOutcome()
+        data object Failed : DeleteOutcome()
+    }
+
+    suspend fun delete(uris: List<Uri>): DeleteOutcome = withContext(Dispatchers.IO) {
+        if (uris.isEmpty()) return@withContext DeleteOutcome.Deleted(0)
+        if (Build.VERSION.SDK_INT >= 30) {
+            return@withContext try {
+                DeleteOutcome.NeedsApproval(MediaStore.createTrashRequest(resolver, uris, true).intentSender)
+            } catch (_: Exception) { DeleteOutcome.Failed }
+        }
+        return@withContext try {
+            var count = 0
+            uris.forEach { count += resolver.delete(it, null, null) }
+            DeleteOutcome.Deleted(count)
+        } catch (e: SecurityException) {
+            if (Build.VERSION.SDK_INT == 29 && e is android.app.RecoverableSecurityException) {
+                DeleteOutcome.NeedsApproval(e.userAction.actionIntent.intentSender)
+            } else DeleteOutcome.Failed
+        } catch (_: Exception) { DeleteOutcome.Failed }
+    }
+
+    /** True when the system recycle bin (MediaStore trash) exists: Android 11+. */
+    val trashSupported: Boolean get() = Build.VERSION.SDK_INT >= 30
+
+    suspend fun queryTrashed(): List<MediaItem> = withContext(Dispatchers.IO) {
+        if (Build.VERSION.SDK_INT < 30) return@withContext emptyList()
+        val projection = arrayOf(
+            MediaStore.Files.FileColumns._ID,
+            MediaStore.Files.FileColumns.MEDIA_TYPE,
+            MediaStore.Files.FileColumns.DATE_TAKEN,
+            MediaStore.Files.FileColumns.DATE_ADDED,
+            MediaStore.Files.FileColumns.DISPLAY_NAME,
+            MediaStore.Files.FileColumns.SIZE,
+            MediaStore.Files.FileColumns.MIME_TYPE,
+            MediaStore.MediaColumns.DATE_EXPIRES
+        )
+        val args = android.os.Bundle().apply {
+            putInt(MediaStore.QUERY_ARG_MATCH_TRASHED, MediaStore.MATCH_ONLY)
+            putString(
+                android.content.ContentResolver.QUERY_ARG_SQL_SELECTION,
+                "media_type = ? OR media_type = ?"
+            )
+            putStringArray(
+                android.content.ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS,
+                arrayOf(
+                    MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE.toString(),
+                    MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO.toString()
+                )
+            )
+            putString(
+                android.content.ContentResolver.QUERY_ARG_SQL_SORT_ORDER,
+                "date_modified DESC, _id DESC"
+            )
+        }
+        val out = ArrayList<MediaItem>()
+        try {
+            resolver.query(filesUri, projection, args, null)?.use { c ->
+                val idIx = c.getColumnIndexOrThrow(MediaStore.Files.FileColumns._ID)
+                val mtIx = c.getColumnIndexOrThrow(MediaStore.Files.FileColumns.MEDIA_TYPE)
+                val dtIx = c.getColumnIndexOrThrow(MediaStore.Files.FileColumns.DATE_TAKEN)
+                val daIx = c.getColumnIndexOrThrow(MediaStore.Files.FileColumns.DATE_ADDED)
+                val nameIx = c.getColumnIndexOrThrow(MediaStore.Files.FileColumns.DISPLAY_NAME)
+                val sizeIx = c.getColumnIndexOrThrow(MediaStore.Files.FileColumns.SIZE)
+                val mimeIx = c.getColumnIndexOrThrow(MediaStore.Files.FileColumns.MIME_TYPE)
+                val expIx = c.getColumnIndexOrThrow(MediaStore.MediaColumns.DATE_EXPIRES)
+                while (c.moveToNext()) {
+                    val id = c.getLong(idIx)
+                    val type = if (c.getInt(mtIx) == MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO)
+                        MediaType.VIDEO else MediaType.IMAGE
+                    var taken = c.getLong(dtIx)
+                    if (taken <= 0L) taken = c.getLong(daIx) * 1000L
+                    out.add(
+                        MediaItem(
+                            id = id, uri = itemUri(id, type), dateTaken = taken, type = type,
+                            durationMs = 0L, bucketId = 0L, bucketName = null,
+                            displayName = c.getString(nameIx),
+                            size = if (c.isNull(sizeIx)) 0L else c.getLong(sizeIx),
+                            width = 0, height = 0, mimeType = c.getString(mimeIx),
+                            expiresAtMs = if (c.isNull(expIx)) 0L else c.getLong(expIx) * 1000L
+                        )
+                    )
+                }
+            }
+        } catch (_: Exception) { }
+        out
+    }
+
+    /** Restore (trash=false) from the bin. Needs the system approval dialog. */
+    fun restoreRequest(uris: List<Uri>): IntentSender? =
+        if (Build.VERSION.SDK_INT >= 30 && uris.isNotEmpty())
+            try { MediaStore.createTrashRequest(resolver, uris, false).intentSender } catch (_: Exception) { null }
+        else null
+
+    /** Permanent delete from the bin. Needs the system approval dialog. */
+    fun deleteForeverRequest(uris: List<Uri>): IntentSender? =
+        if (Build.VERSION.SDK_INT >= 30 && uris.isNotEmpty())
+            try { MediaStore.createDeleteRequest(resolver, uris).intentSender } catch (_: Exception) { null }
+        else null
+}

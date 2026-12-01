@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="accent">#0B57D0</color>
+    <color name="thumb_placeholder">#EDEEF2</color>
+    <color name="white">#FFFFFFFF</color>
+    <color name="bar_pill">#F2FFFFFF</color>
+    <color name="tab_highlight">#C2E7FF</color>
+    <color name="tab_text_active">#001D35</color>
+    <color name="tab_text_inactive">#7A757F</color>
+    <color name="search_pill_bg">#E9E9EF</color>
+    <color name="sheet_icon">#8E8E93</color>
+    <color name="selection_overlay">#80C2E7FF</color>
+    <color name="selection_bar_bg">#E6FFFFFF</color>
+    <color name="selection_bar_content">#1B1B1F</color>
+</resources>

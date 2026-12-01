@@ -1,0 +1,2 @@
+-keep class com.almaared.data.db.** { *; }
+-dontwarn org.checkerframework.**
