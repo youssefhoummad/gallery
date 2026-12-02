@@ -348,19 +348,81 @@ class MediaStoreSource @Inject constructor(
 
     suspend fun performEdit(uri: Uri, newName: String?, newDateTaken: Long?): Boolean =
         withContext(Dispatchers.IO) {
-            val values = ContentValues()
-            if (newName != null) values.put(MediaStore.MediaColumns.DISPLAY_NAME, newName)
-            if (newDateTaken != null) values.put(MediaStore.MediaColumns.DATE_TAKEN, newDateTaken)
-            if (values.size() == 0) return@withContext true
+            if (newName == null && newDateTaken == null) return@withContext true
             try {
-                val n = resolver.update(uri, values, null, null)
-                if (n <= 0) android.util.Log.w("EditMedia", "update matched $n rows for $uri")
-                n > 0
+                if (newName != null) {
+                    val values = ContentValues().apply { put(MediaStore.MediaColumns.DISPLAY_NAME, newName) }
+                    val n = resolver.update(uri, values, null, null)
+                    if (n <= 0) { android.util.Log.w("EditMedia", "rename matched $n rows for $uri"); return@withContext false }
+                }
+                if (newDateTaken != null && !applyDateTaken(uri, newDateTaken)) return@withContext false
+                true
             } catch (e: Exception) {
-                android.util.Log.w("EditMedia", "update failed for $uri", e)
+                android.util.Log.w("EditMedia", "edit failed for $uri", e)
                 false
             }
         }
+
+    /**
+     * MediaProvider ignores writes to date_taken ("Ignoring mutation of datetaken"):
+     * the value is read from the file's own metadata. So the date is written into the
+     * file's EXIF (JPEG) and MediaStore then picks it up when it rescans the file.
+     */
+    private fun applyDateTaken(uri: Uri, millis: Long): Boolean {
+        val mime = resolver.getType(uri)
+        if (mime == "image/jpeg") {
+            try {
+                resolver.openFileDescriptor(uri, "rw")?.use { pfd ->
+                    val exif = androidx.exifinterface.media.ExifInterface(pfd.fileDescriptor)
+                    val fmt = java.text.SimpleDateFormat("yyyy:MM:dd HH:mm:ss", java.util.Locale.US)
+                    val text = fmt.format(java.util.Date(millis))
+                    val offMin = java.util.TimeZone.getDefault().getOffset(millis) / 60000
+                    val off = String.format(java.util.Locale.US, "%s%02d:%02d",
+                        if (offMin < 0) "-" else "+", Math.abs(offMin) / 60, Math.abs(offMin) % 60)
+                    exif.setAttribute(androidx.exifinterface.media.ExifInterface.TAG_DATETIME_ORIGINAL, text)
+                    exif.setAttribute(androidx.exifinterface.media.ExifInterface.TAG_DATETIME_DIGITIZED, text)
+                    exif.setAttribute(androidx.exifinterface.media.ExifInterface.TAG_DATETIME, text)
+                    exif.setAttribute(androidx.exifinterface.media.ExifInterface.TAG_SUBSEC_TIME_ORIGINAL, String.format(java.util.Locale.US, "%03d", millis % 1000))
+                    exif.setAttribute(androidx.exifinterface.media.ExifInterface.TAG_OFFSET_TIME_ORIGINAL, off)
+                    exif.saveAttributes()
+                } ?: return false
+            } catch (e: Exception) {
+                android.util.Log.w("EditMedia", "EXIF write failed for $uri", e)
+                return false
+            }
+        } else {
+            try {
+                resolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.DATE_TAKEN, millis) }, null, null)
+            } catch (e: Exception) { android.util.Log.w("EditMedia", "date update failed", e) }
+        }
+        // Wait for MediaStore to pick the new date up (it rescans after the file is closed).
+        var rescanned = false
+        for (i in 0 until 20) {
+            if (Math.abs((readDateTaken(uri) ?: -1L) - millis) < 2000) return true
+            if (i == 4 && !rescanned) {
+                rescanned = true
+                try {
+                    val path = resolvePathForUri(uri)
+                    if (path != null) android.media.MediaScannerConnection.scanFile(context, arrayOf(path), null, null)
+                } catch (_: Exception) {}
+            }
+            Thread.sleep(300)
+        }
+        android.util.Log.w("EditMedia", "MediaStore did not pick up the new date for $uri")
+        return false
+    }
+
+    private fun readDateTaken(uri: Uri): Long? = try {
+        resolver.query(uri, arrayOf(MediaStore.MediaColumns.DATE_TAKEN), null, null, null)?.use { c ->
+            if (c.moveToFirst() && !c.isNull(0)) c.getLong(0) else null
+        }
+    } catch (_: Exception) { null }
+
+    private fun resolvePathForUri(uri: Uri): String? = try {
+        resolver.query(uri, arrayOf(MediaStore.MediaColumns.DATA), null, null, null)?.use { c ->
+            if (c.moveToFirst()) c.getString(0) else null
+        }
+    } catch (_: Exception) { null }
 
     sealed class DeleteOutcome {
         data class NeedsApproval(val sender: IntentSender) : DeleteOutcome()
