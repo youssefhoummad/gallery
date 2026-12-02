@@ -37,10 +37,7 @@ adb('logcat','-c')
 tap_id('btn_info');time.sleep(1.5);tap_id('btn_edit_info');time.sleep(1);shot('date-2-edit')
 before=[n.get('text') for n in ui() if n.get('resource-id')==PKG+':id/edit_date'];print('date before',before)
 tap_id('edit_date');time.sleep(1.5);shot('date-3-picker')
-days=[n for n in ui() if n.get('text') in('7','8','9') and 'DayView' not in (n.get('class') or 'x') or n.get('text') in('7','8','9')]
-sel=[n for n in days if n.get('selected')=='true']
-cand=[n for n in days if n.get('selected')!='true'];assert cand,'no day to pick'
-tap(cand[0]);shot('date-3b-picked')
+shell('input','tap','162','434');time.sleep(1.5);shot('date-3b-picked')
 ok=[n for n in ui() if n.get('resource-id')=='android:id/button1'];assert ok,'no OK'
 tap(ok[0]);time.sleep(1)
 after_pick=[n.get('text') for n in ui() if n.get('resource-id')==PKG+':id/edit_date'];print('date picked',after_pick)
