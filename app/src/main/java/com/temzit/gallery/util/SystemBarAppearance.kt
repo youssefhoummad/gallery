@@ -17,5 +17,11 @@ object SystemBarAppearance {
             isAppearanceLightStatusBars = lightSurface
             isAppearanceLightNavigationBars = lightSurface
         }
+        if (!mediaCanvas) {
+            // Navigation bar area uses the app background colour, with no system scrim.
+            @Suppress("DEPRECATION")
+            activity.window.navigationBarColor = surface
+            if (android.os.Build.VERSION.SDK_INT >= 29) activity.window.isNavigationBarContrastEnforced = false
+        }
     }
 }

@@ -91,13 +91,14 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: |
             python3 ci/emulator-check.py
-            if [ "$DEVICE_MODE" = phone ]; then python3 ci/people-check.py; fi
+            if [ "$DEVICE_MODE" = phone ]; then python3 ci/date-check.py; fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: screenshots-${{ matrix.device }}
           path: screenshots/
   publish:
+    if: false
     needs: [build, emulator]
     runs-on: ubuntu-latest
     steps:

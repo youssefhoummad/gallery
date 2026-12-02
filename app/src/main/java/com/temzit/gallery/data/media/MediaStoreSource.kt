@@ -335,7 +335,7 @@ class MediaStoreSource @Inject constructor(
                     EditOutcome.NeedsApproval(
                         MediaStore.createWriteRequest(resolver, listOf(uri)).intentSender
                     )
-                } catch (_: Exception) { EditOutcome.Failed }
+                } catch (e: Exception) { android.util.Log.w("EditMedia", "createWriteRequest failed", e); EditOutcome.Failed }
             }
             return@withContext try {
                 if (performEdit(uri, newName, newDateTaken)) EditOutcome.Done else EditOutcome.Failed
@@ -352,7 +352,14 @@ class MediaStoreSource @Inject constructor(
             if (newName != null) values.put(MediaStore.MediaColumns.DISPLAY_NAME, newName)
             if (newDateTaken != null) values.put(MediaStore.MediaColumns.DATE_TAKEN, newDateTaken)
             if (values.size() == 0) return@withContext true
-            try { resolver.update(uri, values, null, null) > 0 } catch (_: Exception) { false }
+            try {
+                val n = resolver.update(uri, values, null, null)
+                if (n <= 0) android.util.Log.w("EditMedia", "update matched $n rows for $uri")
+                n > 0
+            } catch (e: Exception) {
+                android.util.Log.w("EditMedia", "update failed for $uri", e)
+                false
+            }
         }
 
     sealed class DeleteOutcome {

@@ -1,0 +1,64 @@
+import subprocess,time,os,re,xml.etree.ElementTree as ET
+PKG='com.temzit.gallery'
+def adb(*a):return subprocess.check_output(['adb',*a],text=True).strip()
+def shell(*a):return adb('shell',*a)
+def ui():
+ shell('uiautomator','dump','/sdcard/window.xml')
+ return list(ET.fromstring(adb('exec-out','cat','/sdcard/window.xml')).iter('node'))
+def center(n):
+ x1,y1,x2,y2=map(int,re.findall(r'\d+',n.get('bounds')));return (x1+x2)//2,(y1+y2)//2
+def tap(n):
+ x,y=center(n);shell('input','tap',str(x),str(y));time.sleep(1.5)
+def tap_id(rid):
+ ns=[n for n in ui() if n.get('resource-id')==rid or n.get('resource-id')==PKG+':id/'+rid];assert ns,'Missing id '+rid;tap(ns[0])
+def shot(name):
+ os.makedirs('screenshots',exist_ok=True)
+ with open('screenshots/'+name+'.png','wb') as f:subprocess.run(['adb','exec-out','screencap','-p'],stdout=f,check=True)
+def fail(msg):
+ os.makedirs('screenshots',exist_ok=True)
+ open('screenshots/date-logcat.txt','w').write(adb('logcat','-d','-s','EditMedia:V','AndroidRuntime:E','MediaProvider:V','System.err:V'))
+ shot('date-failure');raise SystemExit('DATE CHECK FAILED: '+msg)
+from PIL import Image
+Image.new('RGB',(800,600),(200,80,60)).save('/tmp/d.jpg',quality=90)
+shell('wm','density','160');shell('wm','size','393x851');time.sleep(2)
+adb('install','-r','app.apk')
+shell('pm','clear',PKG)
+shell('rm','-f','/sdcard/DCIM/Datetest.jpg')
+adb('push','/tmp/d.jpg','/sdcard/DCIM/Datetest.jpg')
+shell('am','broadcast','-a','android.intent.action.MEDIA_SCANNER_SCAN_FILE','-d','file:///sdcard/DCIM/Datetest.jpg')
+shell('cmd','locale','set-app-locales',PKG,'--user','0','--locales','ar')
+shell('am','start','-W','-n',PKG+'/.ui.main.MainActivity');time.sleep(3)
+ns=[n for n in ui() if n.get('text')=='تخطي'];assert ns;tap(ns[0])
+shell('pm','grant',PKG,'android.permission.READ_MEDIA_IMAGES');shell('pm','grant',PKG,'android.permission.READ_MEDIA_VIDEO')
+time.sleep(3);shell('am','force-stop',PKG)
+shell('am','start','-W','-n',PKG+'/.ui.main.MainActivity');time.sleep(4)
+shell('input','tap','90','200');time.sleep(3);shot('date-1-viewer')
+adb('logcat','-c')
+tap_id('btn_info');time.sleep(1.5);tap_id('btn_edit_info');time.sleep(1);shot('date-2-edit')
+before=[n.get('text') for n in ui() if n.get('resource-id')==PKG+':id/edit_date'];print('date before',before)
+tap_id('edit_date');time.sleep(1.5);shot('date-3-picker')
+days=[n for n in ui() if n.get('text') in('7','8','9') and 'DayView' not in (n.get('class') or 'x') or n.get('text') in('7','8','9')]
+sel=[n for n in days if n.get('selected')=='true']
+cand=[n for n in days if n.get('selected')!='true'];assert cand,'no day to pick'
+tap(cand[0]);shot('date-3b-picked')
+ok=[n for n in ui() if n.get('resource-id')=='android:id/button1'];assert ok,'no OK'
+tap(ok[0]);time.sleep(1)
+after_pick=[n.get('text') for n in ui() if n.get('resource-id')==PKG+':id/edit_date'];print('date picked',after_pick)
+assert after_pick!=before,'date did not change in sheet'
+tap_id('btn_save_info');time.sleep(2.5);shot('date-4-dialog')
+print([ (n.get('resource-id'),n.get('text')) for n in ui() if 'permission' in (n.get('resource-id') or '') or 'button' in (n.get('resource-id') or '')])
+allow=[n for n in ui() if (n.get('resource-id') or '').endswith(('permission_allow_button','button1')) or n.get('text') in ('Allow','السماح','السماح للتطبيق')]
+if allow:tap(allow[0])
+time.sleep(3);shot('date-5-after')
+log=adb('logcat','-d','-s','EditMedia:V')
+print('LOG',log)
+toasts=adb('logcat','-d')
+saved=bool(re.search('تم الحفظ',toasts)) 
+os.makedirs('screenshots',exist_ok=True);open('screenshots/date-logcat.txt','w').write(log)
+if 'EditMedia' in log and ('failed' in log or 'matched' in log):fail('update failed, see log')
+# reopen to confirm persistence
+shell('am','force-stop',PKG);shell('am','start','-W','-n',PKG+'/.ui.main.MainActivity');time.sleep(4)
+shell('input','tap','90','200');time.sleep(3);tap_id('btn_info');time.sleep(1.5);shot('date-6-reopened')
+final=[n.get('text') for n in ui() if n.get('resource-id')==PKG+':id/edit_date'];print('date final',final)
+assert final==after_pick,('date not persisted',after_pick,final)
+print('PASS date edit')

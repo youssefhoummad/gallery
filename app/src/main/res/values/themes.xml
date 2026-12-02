@@ -7,6 +7,7 @@
         <item name="colorPrimaryContainer">@color/tab_highlight</item>
         <item name="colorOnPrimaryContainer">@color/tab_text_active</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:windowBackground">?attr/colorSurface</item>
         <item name="android:windowLightStatusBar">?attr/isLightTheme</item>
         <item name="android:windowLightNavigationBar">?attr/isLightTheme</item>
     </style>
