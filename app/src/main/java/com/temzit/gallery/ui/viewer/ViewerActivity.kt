@@ -465,12 +465,14 @@ class ViewerActivity : AppCompatActivity() {
         val cal = Calendar.getInstance().apply { timeInMillis = sheetDate }
         val latin = java.util.Locale.Builder().setLocale(resources.configuration.locales[0])
             .setUnicodeLocaleKeyword("nu", "latn").build()
-        val pickerCtx = createConfigurationContext(android.content.res.Configuration(resources.configuration).apply { setLocale(latin) })
+        val pickerCtx = android.view.ContextThemeWrapper(this, R.style.Theme_Almaared).also {
+            it.applyOverrideConfiguration(android.content.res.Configuration(resources.configuration).apply { setLocale(latin) })
+        }
         // The framework picker reads the default locale too: use Western digits (0-9) for both.
         val prevDefault = java.util.Locale.getDefault()
         java.util.Locale.setDefault(latin)
         try { DatePickerDialog(
-            android.view.ContextThemeWrapper(pickerCtx, R.style.Theme_Almaared),
+            pickerCtx,
             { _, year, month, day ->
                 cal.set(year, month, day)
                 sheetDate = cal.timeInMillis
