@@ -88,6 +88,8 @@
     <string name="people_delete_confirm">Delete %1$d selected people? The photos themselves are not deleted, and these people will not be grouped again.</string>
     <string name="people_merge_confirm">Merge the %1$d selected people into one person?</string>
     <string name="info_people">People in this photo</string>
-    <string name="people_remove_face">Remove this person from this photo?</string>
+    <string name="people_remove_face">Is the person in this photo not the person the app thought, or do you want to delete the thumbnail itself from the photo?\n\n“Not this person”: the thumbnail stays in the photo but moves to a new unnamed person, and this photo disappears from the current person.\n“Delete thumbnail”: the thumbnail is removed from the photo and from every person. The photo itself is not deleted.</string>
+    <string name="people_not_this_person">Not this person</string>
+    <string name="people_delete_thumb">Delete thumbnail</string>
     <string name="people_remove">Remove</string>
 </resources>

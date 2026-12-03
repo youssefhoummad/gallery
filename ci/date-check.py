@@ -39,6 +39,9 @@ adb('logcat','-c')
 tap_id('btn_info');time.sleep(1.5);tap_id('btn_edit_info');time.sleep(1);shot('date-2-edit')
 before=[n.get('text') for n in ui() if n.get('resource-id')==PKG+':id/edit_date'];print('date before',before)
 tap_id('edit_date');time.sleep(1.5);shot('date-3-picker')
+txt=''.join((n.get('text') or '')+(n.get('content-desc') or '') for n in ui())
+assert not re.search('[\u0660-\u0669\u06f0-\u06f9]',txt),'date picker shows non-Western digits'
+assert re.search('[0-9]',txt),'date picker shows no digits'
 shell('input','tap','162','434');time.sleep(1.5);shot('date-3b-picked')
 ok=[n for n in ui() if n.get('resource-id')=='android:id/button1'];assert ok,'no OK'
 tap(ok[0]);time.sleep(1)

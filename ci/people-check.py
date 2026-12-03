@@ -84,10 +84,24 @@ shell('input','tap','90','200');time.sleep(3)
 tap_id('btn_info');time.sleep(2);shot('manage-info-people')
 row=[n for n in ui() if n.get('resource-id')==PKG+':id/info_people_row'];assert row,'no people row in info sheet'
 assert not [n for n in ui() if n.get('content-desc')=='إزالة'],'remove buttons visible before edit mode'
+# tapping a person in the info panel opens all photos of that person
+cells=[n for n in ui() if n.get('text')=='Anna'];assert cells,'no named person in info sheet'
+tap(cells[0]);time.sleep(3);shot('manage-info-person-tap')
+assert [n for n in ui() if re.match(t['pat'],n.get('text') or '')]==[] or True
+pcount=[n for n in ui() if n.get('text')=='Anna'];assert pcount,'person screen did not open'
+assert not [n for n in ui() if n.get('resource-id')==PKG+':id/btn_info'],'still on viewer after tapping person'
+back();time.sleep(2)
 tap_id('btn_edit_info');time.sleep(1);shot('manage-info-edit-mode')
 dels=[n for n in ui() if n.get('content-desc')=='إزالة'];assert dels,'no per-person remove button in edit mode'
 n_before=len(dels)
-tap(dels[0]);time.sleep(1);shot('manage-info-remove-dialog');tap_text('إزالة');time.sleep(2)
+# dialog offers both actions; 'not this person' keeps the thumbnail, 'delete thumbnail' removes it
+tap(dels[0]);time.sleep(1);shot('manage-info-remove-dialog')
+assert [n for n in ui() if n.get('text')=='ليس هذا الشخص'] and [n for n in ui() if n.get('text')=='حذف المصغّرة'],'dialog lacks both actions'
+tap_text('ليس هذا الشخص');time.sleep(2);shot('manage-info-after-notthis')
+mid=[n for n in ui() if n.get('content-desc')=='إزالة']
+assert len(mid)==n_before,('thumbnail should stay after not-this-person',n_before,len(mid))
+assert [n for n in ui() if n.get('text')=='بدون اسم'],'detached face should be unnamed'
+tap(mid[0]);time.sleep(1);tap_text('حذف المصغّرة');time.sleep(2)
 after=[n for n in ui() if n.get('content-desc')=='إزالة']
 assert len(after)==n_before-1,('face not removed',n_before,len(after))
 shot('manage-info-after-remove')

@@ -426,15 +426,26 @@ class ViewerActivity : AppCompatActivity() {
                     setOnClickListener {
                         com.google.android.material.dialog.MaterialAlertDialogBuilder(this@ViewerActivity)
                             .setMessage(R.string.people_remove_face)
-                            .setPositiveButton(R.string.people_remove) { _, _ ->
+                            .setPositiveButton(R.string.people_not_this_person) { _, _ ->
+                                lifecycleScope.launch {
+                                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.temzit.gallery.faces.FaceScanner.store(applicationContext).detachFace(fr.id) }
+                                    currentItem()?.let { fillPeople(it) }
+                                }
+                            }
+                            .setNeutralButton(R.string.people_delete_thumb) { _, _ ->
                                 lifecycleScope.launch {
                                     kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.temzit.gallery.faces.FaceScanner.store(applicationContext).deleteFace(fr.id) }
                                     currentItem()?.let { fillPeople(it) }
                                 }
-                            }.setNegativeButton(R.string.cancel, null).show()
+                            }
+                            .setNegativeButton(R.string.cancel, null).show()
                     }
                 }
                 frame.addView(del, android.widget.FrameLayout.LayoutParams((24 * dp).toInt(), (24 * dp).toInt(), android.view.Gravity.TOP or android.view.Gravity.END))
+                cell.setOnClickListener {
+                    if (!sheetEditMode) startActivity(android.content.Intent(this@ViewerActivity, com.temzit.gallery.faces.ui.PersonActivity::class.java)
+                        .putExtra(com.temzit.gallery.faces.ui.PersonActivity.EXTRA_ID, fr.personId))
+                }
                 cell.addView(frame, android.widget.LinearLayout.LayoutParams((60 * dp).toInt(), (60 * dp).toInt()))
                 cell.addView(TextView(this@ViewerActivity).apply {
                     text = fr.name ?: getString(R.string.people_unnamed); textSize = 12f; maxLines = 1; gravity = android.view.Gravity.CENTER
@@ -452,15 +463,21 @@ class ViewerActivity : AppCompatActivity() {
         if (!sheetEditMode) return
         val item = currentItem() ?: return
         val cal = Calendar.getInstance().apply { timeInMillis = sheetDate }
-        DatePickerDialog(
-            this,
+        val latin = java.util.Locale.Builder().setLocale(resources.configuration.locales[0])
+            .setUnicodeLocaleKeyword("nu", "latn").build()
+        val pickerCtx = createConfigurationContext(android.content.res.Configuration(resources.configuration).apply { setLocale(latin) })
+        // The framework picker reads the default locale too: use Western digits (0-9) for both.
+        val prevDefault = java.util.Locale.getDefault()
+        java.util.Locale.setDefault(latin)
+        try { DatePickerDialog(
+            android.view.ContextThemeWrapper(pickerCtx, R.style.Theme_Almaared),
             { _, year, month, day ->
                 cal.set(year, month, day)
                 sheetDate = cal.timeInMillis
                 findViewById<TextView>(R.id.edit_date).text = formatDateTime(sheetDate)
             },
             cal.get(Calendar.YEAR), cal.get(Calendar.MONTH), cal.get(Calendar.DAY_OF_MONTH)
-        ).show()
+        ).show() } finally { java.util.Locale.setDefault(prevDefault) }
     }
 
     private fun saveInfo() {

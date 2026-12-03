@@ -156,6 +156,14 @@ class FaceStore(context: Context) : SQLiteOpenHelper(context.applicationContext,
         db.execSQL("DELETE FROM persons WHERE id NOT IN (SELECT DISTINCT person_id FROM faces)")
     }
 
+    /** The face is real but belongs to someone else: move it out of this person into its own new, unnamed person. */
+    fun detachFace(faceId: Long) {
+        val db = writableDatabase
+        val pid = newPerson()
+        db.execSQL("UPDATE faces SET person_id = ? WHERE id = ?", arrayOf<Any>(pid, faceId))
+        db.execSQL("DELETE FROM persons WHERE id NOT IN (SELECT DISTINCT person_id FROM faces)")
+    }
+
     /** Photos of people whose name contains [q]; used by search. */
     fun mediaIdsByName(q: String): Set<Long> {
         val t = q.trim()

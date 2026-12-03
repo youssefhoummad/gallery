@@ -88,6 +88,8 @@
     <string name="people_delete_confirm">حذف %1$d من الأشخاص المحددين؟ لن تُحذف الصور نفسها، ولن يُجمَّع هؤلاء الأشخاص مرة أخرى.</string>
     <string name="people_merge_confirm">دمج الأشخاص المحددين (%1$d) في شخص واحد؟</string>
     <string name="info_people">الأشخاص في الصورة</string>
-    <string name="people_remove_face">إزالة هذا الشخص من هذه الصورة؟</string>
+    <string name="people_remove_face">هل الشخص في هذه الصورة ليس هو الشخص الذي ظنه التطبيق، أم تريد حذف المصغّرة نفسها من الصورة؟\n\n«ليس هذا الشخص»: تبقى المصغّرة في الصورة لكن تنتقل إلى شخص جديد بدون اسم، وتختفي هذه الصورة من الشخص الحالي.\n«حذف المصغّرة»: تُحذف المصغّرة من الصورة ومن كل الأشخاص. الصورة نفسها لا تُحذف.</string>
+    <string name="people_not_this_person">ليس هذا الشخص</string>
+    <string name="people_delete_thumb">حذف المصغّرة</string>
     <string name="people_remove">إزالة</string>
 </resources>

@@ -98,6 +98,7 @@ jobs:
           name: screenshots-${{ matrix.device }}
           path: screenshots/
   publish:
+    if: false
     needs: [build, emulator]
     runs-on: ubuntu-latest
     steps:
