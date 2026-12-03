@@ -19,7 +19,8 @@ import kotlinx.coroutines.launch
 class ViewerViewModel @Inject constructor(
     private val store: MediaStoreSource,
     private val deleteMedia: DeleteMediaUseCase,
-    private val repository: MediaRepository
+    private val repository: MediaRepository,
+    private val exclusions: com.temzit.gallery.data.ExclusionStore
 ) : ViewModel() {
 
     data class State(val ids: List<IdDate>, val startIndex: Int)
@@ -30,11 +31,12 @@ class ViewerViewModel @Inject constructor(
     private val cache = HashMap<Int, MediaItem>()
     private var initialized = false
 
-    fun init(bucketIds: List<Long>?, startId: Long, query: String?, sort: MediaSort, favoritesOnly: Boolean, mediaFilter: MediaFilter = MediaFilter.ALL) {
+    fun init(bucketIds: List<Long>?, startId: Long, query: String?, sort: MediaSort, favoritesOnly: Boolean, mediaFilter: MediaFilter = MediaFilter.ALL, applyExclusions: Boolean = false) {
         if (initialized) return
         initialized = true
         viewModelScope.launch {
-            val ids = store.querySnapshot(bucketIds, query, sort, favoritesOnly, mediaFilter)
+            val excluded = if (applyExclusions) exclusions.excluded.value else emptySet()
+            val ids = store.querySnapshot(bucketIds, query, sort, favoritesOnly, mediaFilter, excluded)
             val start = ids.indexOfFirst { it.id == startId }.coerceAtLeast(0)
             _state.value = State(ids, start)
         }

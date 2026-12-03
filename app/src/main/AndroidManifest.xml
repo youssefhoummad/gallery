@@ -51,6 +51,12 @@
         <activity android:name=".ui.folders.TrashActivity"
             android:screenOrientation="unspecified"
             android:exported="false" />
+        <activity android:name=".ui.settings.SettingsActivity"
+            android:screenOrientation="unspecified"
+            android:exported="false" />
+        <activity android:name=".ui.settings.ExcludedFoldersActivity"
+            android:screenOrientation="unspecified"
+            android:exported="false" />
         <activity android:name=".ui.viewer.ViewerActivity"
             android:theme="@style/Theme.Almaared.Viewer"
             android:screenOrientation="unspecified"

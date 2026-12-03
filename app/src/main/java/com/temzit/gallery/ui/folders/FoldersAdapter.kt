@@ -12,7 +12,8 @@ import com.temzit.gallery.data.media.FolderInfo
 import com.temzit.gallery.util.ThumbnailLoader
 
 class FoldersAdapter(
-    private val onClick: (FolderInfo) -> Unit
+    private val onClick: (FolderInfo) -> Unit,
+    private val onLongClick: (FolderInfo) -> Unit = {}
 ) : ListAdapter<FolderInfo, FoldersAdapter.Holder>(DIFF) {
 
     var gridMode = false
@@ -40,6 +41,7 @@ class FoldersAdapter(
             name.text = folder.name
             count.text = itemView.context.getString(R.string.items_count, folder.count)
             itemView.setOnClickListener { onClick(folder) }
+            itemView.setOnLongClickListener { onLongClick(folder); true }
         }
     }
 

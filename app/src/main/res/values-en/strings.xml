@@ -92,4 +92,17 @@
     <string name="people_not_this_person">Not this person</string>
     <string name="people_delete_thumb">Delete thumbnail</string>
     <string name="people_remove">Remove</string>
+    <string name="settings_title">Settings</string>
+    <string name="settings_excluded">Excluded folders</string>
+    <string name="settings_excluded_none">No excluded folders</string>
+    <string name="settings_face_scan">Scan new photos for face sorting</string>
+    <string name="settings_face_scan_idle">Finds faces in newly added photos</string>
+    <string name="settings_face_scan_done">Scan finished</string>
+    <string name="settings_face_scan_error">Scan could not finish</string>
+    <string name="settings_system">System app settings</string>
+    <string name="excluded_empty">No excluded folders</string>
+    <string name="folder_hide_message">Hide this folder from the Photos tab? It will still appear in the Folders tab.</string>
+    <string name="folder_hide_action">Hide</string>
+    <string name="folder_unhide_message">Show this folder in the Photos tab again?</string>
+    <string name="folder_unhide_action">Show</string>
 </resources>

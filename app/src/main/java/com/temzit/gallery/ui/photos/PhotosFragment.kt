@@ -78,7 +78,8 @@ class PhotosFragment : Fragment(R.layout.fragment_photos), SearchToggle {
                 if (viewModel.selection.value.isNotEmpty()) viewModel.toggleSelect(item)
                 else ViewerActivity.start(
                     requireContext(), viewModel.favoritesOnly, null, item.id,
-                    viewModel.query.value, viewModel.sort.value, viewModel.mediaFilter
+                    viewModel.query.value, viewModel.sort.value, viewModel.mediaFilter,
+                    viewModel.applyExclusions
                 )
             },
             onLongClick = { dragSelecting = true; viewModel.toggleSelect(it) }

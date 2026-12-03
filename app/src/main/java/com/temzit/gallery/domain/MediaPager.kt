@@ -34,12 +34,13 @@ fun mediaListPager(
     deletedIds: MutableStateFlow<Set<Long>>,
     favoritesOnly: Boolean,
     mediaFilter: MediaFilter,
-    scope: CoroutineScope
+    scope: CoroutineScope,
+    applyExclusions: Boolean = false
 ): Flow<PagingData<MediaListItem>> =
     combine(query, sort, deletedIds) { q, s, d -> Triple(q.trim(), s, d) }
         .debounce(250)
         .flatMapLatest { (q, s, d) ->
-            getMedia(bucketIds, q.ifBlank { null }, s, favoritesOnly, mediaFilter)
+            getMedia(bucketIds, q.ifBlank { null }, s, favoritesOnly, mediaFilter, applyExclusions)
                 .map { paging -> paging.filter { it.id !in d } }
                 .map { paging -> paging.map { MediaListItem.Entry(it) as MediaListItem } }
                 .map { paging ->

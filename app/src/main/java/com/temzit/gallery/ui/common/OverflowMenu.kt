@@ -2,8 +2,6 @@ package com.temzit.gallery.ui.common
 
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
-import android.provider.Settings
 import android.view.View
 import android.widget.PopupMenu
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -24,10 +22,7 @@ object OverflowMenu {
         menu.setOnMenuItemClickListener {
             when (it.itemId) {
                 1 -> context.startActivity(Intent(context, TrashActivity::class.java))
-                // No in-app settings exist: open the system page for this app (permissions, storage).
-                2 -> context.startActivity(
-                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))
-                )
+                2 -> context.startActivity(Intent(context, com.temzit.gallery.ui.settings.SettingsActivity::class.java))
                 6 -> context.startActivity(Intent(context, com.temzit.gallery.faces.ui.PeopleActivity::class.java))
                 3 -> about(context)
                 4 -> language(context)
@@ -37,6 +32,9 @@ object OverflowMenu {
         }
         menu.show()
     }
+
+    /** Shared with the settings page, which has its own About row. */
+    fun showAbout(context: Context) = about(context)
 
     private fun language(context: Context) {
         val tags = arrayOf("", "ar", "en")

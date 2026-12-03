@@ -35,13 +35,16 @@ class PhotosViewModel @Inject constructor(
         else -> MediaFilter.IMAGES.takeIf { mode == 0 } ?: MediaFilter.ALL
     }
 
+    /** Only the Photos tab (mode 0) hides the user's excluded folders. */
+    val applyExclusions: Boolean = mode == 0
+
     val query = MutableStateFlow("")
     val sort = MutableStateFlow(MediaSort.DATE_DESC)
 
     private val deletedIds = MutableStateFlow<Set<Long>>(emptySet())
 
     val pager: Flow<PagingData<MediaListItem>> =
-        mediaListPager(getMedia, null, query, sort, deletedIds, favoritesOnly, mediaFilter, viewModelScope)
+        mediaListPager(getMedia, null, query, sort, deletedIds, favoritesOnly, mediaFilter, viewModelScope, applyExclusions)
 
     private val _selection = MutableStateFlow<LinkedHashSet<MediaItem>>(linkedSetOf())
     val selection: StateFlow<Set<MediaItem>> = _selection

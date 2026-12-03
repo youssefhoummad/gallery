@@ -36,7 +36,8 @@ class MediaStoreSource @Inject constructor(
         query: String? = null,
         sort: MediaSort = MediaSort.DATE_DESC,
         favoritesOnly: Boolean = false,
-        mediaFilter: MediaFilter = MediaFilter.ALL
+        mediaFilter: MediaFilter = MediaFilter.ALL,
+        excludeBuckets: Set<Long> = emptySet()
     ): List<IdDate> = withContext(Dispatchers.IO) {
         if (favoritesOnly && Build.VERSION.SDK_INT < 29) return@withContext emptyList()
         val projection = arrayOf(
@@ -67,6 +68,9 @@ class MediaStoreSource @Inject constructor(
         }
         if (!bucketIds.isNullOrEmpty()) {
             selection += " AND bucket_id IN (" + bucketIds.joinToString(",") + ")"
+        }
+        if (excludeBuckets.isNotEmpty()) {
+            selection += " AND bucket_id NOT IN (" + excludeBuckets.joinToString(",") + ")"
         }
         if (favoritesOnly) {
             selection += " AND is_favorite = 1"

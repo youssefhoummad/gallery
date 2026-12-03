@@ -17,19 +17,22 @@ import javax.inject.Singleton
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 
 @Singleton
 class MediaRepository @Inject constructor(
     private val store: MediaStoreSource,
+    private val exclusions: ExclusionStore,
     db: AppDatabase
 ) {
     private val folderDao = db.folderDao()
 
-    /** Emits when MediaStore reports a change (ContentObserver feeds this). */
-    val changes = MutableSharedFlow<Unit>(extraBufferCapacity = 8)
+    /** Emits when MediaStore reports a change (ContentObserver feeds this) or an exclusion changes. */
+    private val mediaChanges = MutableSharedFlow<Unit>(extraBufferCapacity = 8)
+    val changes: Flow<Unit> = merge(mediaChanges, exclusions.excluded.map { Unit })
 
     fun notifyChanged() {
-        changes.tryEmit(Unit)
+        mediaChanges.tryEmit(Unit)
     }
 
     fun mediaPager(
@@ -37,10 +40,14 @@ class MediaRepository @Inject constructor(
         query: String? = null,
         sort: MediaSort = MediaSort.DATE_DESC,
         favoritesOnly: Boolean = false,
-        mediaFilter: MediaFilter = MediaFilter.ALL
+        mediaFilter: MediaFilter = MediaFilter.ALL,
+        applyExclusions: Boolean = false
     ): Flow<PagingData<MediaItem>> =
         Pager(PagingConfig(pageSize = 60, prefetchDistance = 30, enablePlaceholders = false)) {
-            MediaPagingSource(store, bucketIds, query, sort, favoritesOnly, mediaFilter)
+            MediaPagingSource(
+                store, bucketIds, query, sort, favoritesOnly, mediaFilter,
+                if (applyExclusions) exclusions.excluded.value else emptySet()
+            )
         }.flow
 
     // Folders with the same display name (e.g. two "media" directories) are

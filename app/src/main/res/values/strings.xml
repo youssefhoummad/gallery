@@ -92,4 +92,17 @@
     <string name="people_not_this_person">ليس هذا الشخص</string>
     <string name="people_delete_thumb">حذف المصغّرة</string>
     <string name="people_remove">إزالة</string>
+    <string name="settings_title">الإعدادات</string>
+    <string name="settings_excluded">المجلدات المستثناة</string>
+    <string name="settings_excluded_none">لا توجد مجلدات مستثناة</string>
+    <string name="settings_face_scan">فحص الصور الجديدة لفرز الوجوه</string>
+    <string name="settings_face_scan_idle">يبحث عن الوجوه في الصور المضافة حديثاً</string>
+    <string name="settings_face_scan_done">اكتمل الفحص</string>
+    <string name="settings_face_scan_error">تعذّر إتمام الفحص</string>
+    <string name="settings_system">إعدادات التطبيق في النظام</string>
+    <string name="excluded_empty">لا توجد مجلدات مستثناة</string>
+    <string name="folder_hide_message">إخفاء هذا المجلد من تبويب الصور؟ سيبقى ظاهراً في تبويب المجلدات.</string>
+    <string name="folder_hide_action">إخفاء</string>
+    <string name="folder_unhide_message">إظهار هذا المجلد في تبويب الصور مجدداً؟</string>
+    <string name="folder_unhide_action">إظهار</string>
 </resources>

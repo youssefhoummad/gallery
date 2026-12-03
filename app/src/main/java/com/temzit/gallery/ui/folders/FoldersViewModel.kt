@@ -17,7 +17,8 @@ enum class FolderSort { COUNT_DESC, NAME_ASC }
 @HiltViewModel
 class FoldersViewModel @Inject constructor(
     private val getFolders: GetFoldersUseCase,
-    private val repository: MediaRepository
+    private val repository: MediaRepository,
+    private val exclusions: com.temzit.gallery.data.ExclusionStore
 ) : ViewModel() {
 
     private val raw = MutableStateFlow<List<FolderInfo>>(emptyList())
@@ -45,6 +46,10 @@ class FoldersViewModel @Inject constructor(
             repository.changes.collect { refresh() }
         }
     }
+
+    fun isExcluded(folder: FolderInfo): Boolean = folder.bucketIds.all { exclusions.isExcluded(it) }
+
+    fun setExcluded(folder: FolderInfo, excluded: Boolean) = exclusions.setExcluded(folder.bucketIds, excluded)
 
     fun refresh() {
         viewModelScope.launch {

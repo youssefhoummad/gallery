@@ -48,12 +48,15 @@ class FoldersFragment : Fragment(R.layout.fragment_folders), SearchToggle {
         val empty = view.findViewById<TextView>(R.id.empty_view)
         val searchInput = view.findViewById<EditText>(R.id.search_input)
 
-        adapter = FoldersAdapter { folder ->
-            startActivity(Intent(requireContext(), FolderActivity::class.java).apply {
-                putExtra(FolderActivity.EXTRA_BUCKET_IDS, folder.bucketIds.toLongArray())
-                putExtra(FolderActivity.EXTRA_NAME, folder.name)
-            })
-        }
+        adapter = FoldersAdapter(
+            onClick = { folder ->
+                startActivity(Intent(requireContext(), FolderActivity::class.java).apply {
+                    putExtra(FolderActivity.EXTRA_BUCKET_IDS, folder.bucketIds.toLongArray())
+                    putExtra(FolderActivity.EXTRA_NAME, folder.name)
+                })
+            },
+            onLongClick = { folder -> confirmExclude(folder) }
+        )
         adapter.gridMode = gridMode
         applyLayoutManager(recycler)
         recycler.setHasFixedSize(true)
@@ -105,6 +108,19 @@ class FoldersFragment : Fragment(R.layout.fragment_folders), SearchToggle {
                 } }
             }
         }
+    }
+
+    /** Long-press on a folder: hide it from the Photos tab, or show it again. */
+    private fun confirmExclude(folder: com.temzit.gallery.data.media.FolderInfo) {
+        val excluded = viewModel.isExcluded(folder)
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle(folder.name)
+            .setMessage(if (excluded) R.string.folder_unhide_message else R.string.folder_hide_message)
+            .setNegativeButton(R.string.cancel, null)
+            .setPositiveButton(if (excluded) R.string.folder_unhide_action else R.string.folder_hide_action) { _, _ ->
+                viewModel.setExcluded(folder, !excluded)
+            }
+            .show()
     }
 
     override fun toggleSearchUi() {

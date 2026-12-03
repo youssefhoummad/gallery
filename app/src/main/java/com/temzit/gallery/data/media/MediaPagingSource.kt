@@ -13,7 +13,8 @@ class MediaPagingSource(
     private val query: String? = null,
     private val sort: MediaSort = MediaSort.DATE_DESC,
     private val favoritesOnly: Boolean = false,
-    private val mediaFilter: MediaFilter = MediaFilter.ALL
+    private val mediaFilter: MediaFilter = MediaFilter.ALL,
+    private val excludeBuckets: Set<Long> = emptySet()
 ) : PagingSource<Int, MediaItem>() {
 
     private var snapshot: List<IdDate>? = null
@@ -22,7 +23,7 @@ class MediaPagingSource(
 
     override suspend fun load(params: LoadParams<Int>): LoadResult<Int, MediaItem> {
         return try {
-            val snap = snapshot ?: store.querySnapshot(bucketIds, query, sort, favoritesOnly, mediaFilter).also { snapshot = it }
+            val snap = snapshot ?: store.querySnapshot(bucketIds, query, sort, favoritesOnly, mediaFilter, excludeBuckets).also { snapshot = it }
             val from = params.key ?: 0
             if (from >= snap.size) {
                 return LoadResult.Page(emptyList(), null, null)

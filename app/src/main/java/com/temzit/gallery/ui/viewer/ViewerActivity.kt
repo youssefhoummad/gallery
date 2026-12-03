@@ -152,7 +152,8 @@ class ViewerActivity : AppCompatActivity() {
                 intent.getStringExtra(EXTRA_QUERY)?.takeIf { it.isNotBlank() },
                 MediaSort.entries.getOrElse(intent.getIntExtra(EXTRA_SORT, 0)) { MediaSort.DATE_DESC },
                 intent.getBooleanExtra(EXTRA_FAVORITES, false),
-                MediaFilter.entries.getOrElse(intent.getIntExtra(EXTRA_FILTER, 0)) { MediaFilter.ALL }
+                MediaFilter.entries.getOrElse(intent.getIntExtra(EXTRA_FILTER, 0)) { MediaFilter.ALL },
+                intent.getBooleanExtra(EXTRA_EXCLUDE, false)
             )
         }
 
@@ -793,6 +794,7 @@ class ViewerActivity : AppCompatActivity() {
         const val EXTRA_SORT = "sort"
         const val EXTRA_FAVORITES = "favorites"
         const val EXTRA_FILTER = "filter"
+        const val EXTRA_EXCLUDE = "exclude"
 
         fun start(
             context: Context,
@@ -801,7 +803,8 @@ class ViewerActivity : AppCompatActivity() {
             startId: Long,
             query: String? = null,
             sort: MediaSort = MediaSort.DATE_DESC,
-            mediaFilter: MediaFilter = MediaFilter.ALL
+            mediaFilter: MediaFilter = MediaFilter.ALL,
+            applyExclusions: Boolean = false
         ) {
             context.startActivity(Intent(context, ViewerActivity::class.java).apply {
                 putExtra(EXTRA_BUCKET_IDS, bucketIds?.toLongArray())
@@ -810,6 +813,7 @@ class ViewerActivity : AppCompatActivity() {
                 putExtra(EXTRA_SORT, sort.ordinal)
                 putExtra(EXTRA_FAVORITES, favoritesOnly)
                 putExtra(EXTRA_FILTER, mediaFilter.ordinal)
+                putExtra(EXTRA_EXCLUDE, applyExclusions)
             })
         }
     }
