@@ -14,6 +14,7 @@ class GetMediaUseCase @Inject constructor(private val repository: MediaRepositor
         query: String? = null,
         sort: MediaSort = MediaSort.DATE_DESC,
         favoritesOnly: Boolean = false,
-        mediaFilter: MediaFilter = MediaFilter.ALL
-    ): Flow<PagingData<MediaItem>> = repository.mediaPager(bucketIds, query, sort, favoritesOnly, mediaFilter)
+        mediaFilter: MediaFilter = MediaFilter.ALL,
+        applyExclusions: Boolean = false
+    ): Flow<PagingData<MediaItem>> = repository.mediaPager(bucketIds, query, sort, favoritesOnly, mediaFilter, applyExclusions)
 }
