@@ -63,7 +63,7 @@ class SettingsActivity : AppCompatActivity() {
                         folders.count { f -> f.bucketIds.all { it in ex } }
                     }.collectLatest { n ->
                         excludedSubtitle.text = if (n == 0) getString(R.string.settings_excluded_none)
-                            else getString(R.string.items_count, n)
+                            else getString(R.string.items_count, n).toWesternDigits()
                     }
                 }
                 launch {
