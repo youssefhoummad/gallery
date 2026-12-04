@@ -286,14 +286,12 @@ class ViewerActivity : AppCompatActivity() {
     private fun setWallpaper() {
         val item = currentItem() ?: return
         try {
-            val attach = Intent(Intent.ACTION_ATTACH_DATA).apply {
-                setDataAndType(item.uri, item.mimeType ?: "image/*")
-                putExtra("mimeType", item.mimeType ?: "image/*")
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            }
-            // A chooser so the wallpaper cropper wins over other handlers (contact photo, ...).
-            startActivity(Intent.createChooser(attach, getString(R.string.set_wallpaper)))
-        } catch (e: android.content.ActivityNotFoundException) {
+            // The dedicated wallpaper cropper; throws when no cropper exists on the device.
+            val intent = android.app.WallpaperManager.getInstance(this)
+                .getCropAndSetWallpaperIntent(item.uri)
+            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            startActivity(intent)
+        } catch (e: Exception) {
             toast(getString(R.string.wallpaper_unsupported))
         }
     }

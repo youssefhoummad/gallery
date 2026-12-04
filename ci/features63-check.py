@@ -85,12 +85,21 @@ ns=[n for n in ui() if n.get('resource-id')==PKG+':id/btn_fav']
 if not ns or ns[0].get('content-desc')!=T['fav_on']:fail('heart did not turn on')
 shot('f63-faved')
 
-# 3. Wallpaper entry from the viewer overflow (best effort on the emulator:
-# a handler may not exist there, so assert only that the app survived).
+# 3. Wallpaper from the viewer overflow: the destination must be a wallpaper
+# cropper, or (unsupported device) our fallback toast - never an unrelated app.
 tap_id('btn_more');time.sleep(1)
 shot('f63-viewer-menu')
-tap_text(T['wallpaper']);time.sleep(3)
+tap_text(T['wallpaper']);time.sleep(1.5)
 shot('f63-wallpaper')
+pkgs={n.get('package') for n in ui()}-{None}
+if pkgs<={PKG}:
+    if not has_text('لا يوجد تطبيق لتعيين الخلفية'):fail('wallpaper: no cropper and no fallback toast')
+    print('wallpaper: no cropper on this emulator, fallback toast shown')
+else:
+    pkg=next(p for p in pkgs if p!=PKG)
+    if any(bad in pkg for bad in ('contacts','dialer','email','messenger')):fail('wallpaper handed off to unrelated app '+pkg)
+    if not any(good in pkg for good in ('wallpaper','launcher','photos','theme','crop')):fail('wallpaper opened unexpected '+pkg)
+    print('wallpaper cropper: '+pkg)
 shell('input','keyevent','4');time.sleep(1.5)
 ns=[n for n in ui() if n.get('resource-id')==PKG+':id/btn_fav']
 if ns:shell('input','keyevent','4');time.sleep(1.5)
