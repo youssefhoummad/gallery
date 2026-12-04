@@ -165,6 +165,7 @@ class PhotosFragment : Fragment(R.layout.fragment_photos), SearchToggle {
                     buttonDrawable = androidx.appcompat.content.res.AppCompatResources.getDrawable(ctx, R.drawable.fav_filter_button)
                     buttonTintList = android.content.res.ColorStateList.valueOf(
                         com.google.android.material.color.MaterialColors.getColor(this, com.google.android.material.R.attr.colorOnSurfaceVariant))
+                    setPaddingRelative((12 * dp).toInt(), 0, 0, 0)
                     isChecked = viewModel.favFilter.value
                     setOnCheckedChangeListener { _, on -> viewModel.favFilter.value = on }
                 }
