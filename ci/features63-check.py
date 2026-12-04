@@ -52,19 +52,18 @@ def png(rgb):
  def chunk(t,d):return struct.pack('>I',len(d))+t+d+struct.pack('>I',zlib.crc32(t+d)&0xffffffff)
  row=bytes([0])+bytes(rgb)*160
  return b'\x89PNG\r\n\x1a\n'+chunk(b'IHDR',struct.pack('>IIBBBBB',160,160,8,2,0,0,0))+chunk(b'IDAT',zlib.compress(row*160))+chunk(b'IEND',b'')
-subprocess.run(['ffmpeg','-y','-f','lavfi','-i','testsrc=duration=1:size=320x240:rate=10','-pix_fmt','yuv420p','/tmp/vid.mp4'],check=True,capture_output=True)
-
+shell('mkdir','-p','/sdcard/Pictures/PinTest','/sdcard/Movies/VidTest')
 shell('pm','clear',PKG)
-shell('rm','-rf','/sdcard/Pictures/PinTest','/sdcard/Movies/VidTest')
+# A short real video recorded on the device itself (no ffmpeg on the runner).
+shell('screenrecord','--time-limit','2','--size','320x240','/sdcard/Movies/VidTest/bravo.mp4')
+time.sleep(1)
 shell('cmd','locale','set-app-locales',PKG,'--user','0','--locales','ar')
 launch();tap_text(T['skip'])
 shell('pm','grant',PKG,'android.permission.READ_MEDIA_IMAGES');shell('pm','grant',PKG,'android.permission.READ_MEDIA_VIDEO')
-shell('mkdir','-p','/sdcard/Pictures/PinTest','/sdcard/Movies/VidTest')
 for i in range(2):
  open('/tmp/f63.png','wb').write(png((40,120+i*60,200)))
  remote=f'/sdcard/Pictures/PinTest/alpha-{i}.png';adb('push','/tmp/f63.png',remote)
  shell('am','broadcast','-a','android.intent.action.MEDIA_SCANNER_SCAN_FILE','-d','file://'+remote)
-adb('push','/tmp/vid.mp4','/sdcard/Movies/VidTest/bravo.mp4')
 shell('am','broadcast','-a','android.intent.action.MEDIA_SCANNER_SCAN_FILE','-d','file:///sdcard/Movies/VidTest/bravo.mp4')
 time.sleep(2)
 shell('am','force-stop',PKG);launch();time.sleep(2)
