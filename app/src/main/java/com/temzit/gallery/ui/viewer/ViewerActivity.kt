@@ -200,15 +200,15 @@ class ViewerActivity : AppCompatActivity() {
             if (item != null && item.id >= 0) {
                 entries += com.temzit.gallery.ui.common.IconMenu.Entry(
                     MENU_FAV,
-                    if (item.isFavorite) R.drawable.ic_fav_filled else R.drawable.ic_fav_outline,
+                    if (item.isFavorite) R.drawable.mn_heart_slash else R.drawable.mn_heart,
                     getString(if (item.isFavorite) R.string.unfavorite else R.string.favorite)
                 )
             }
             if (item?.type == MediaType.IMAGE) {
-                entries += com.temzit.gallery.ui.common.IconMenu.Entry(MENU_EDIT, R.drawable.ic_edit, getString(R.string.edit))
+                entries += com.temzit.gallery.ui.common.IconMenu.Entry(MENU_EDIT, R.drawable.mn_edit, getString(R.string.edit))
             }
-            entries += com.temzit.gallery.ui.common.IconMenu.Entry(MENU_INFO, R.drawable.ic_info, getString(R.string.info))
-            entries += com.temzit.gallery.ui.common.IconMenu.Entry(MENU_WALLPAPER, R.drawable.ic_wallpaper, getString(R.string.set_wallpaper))
+            entries += com.temzit.gallery.ui.common.IconMenu.Entry(MENU_INFO, R.drawable.mn_info, getString(R.string.info))
+            entries += com.temzit.gallery.ui.common.IconMenu.Entry(MENU_WALLPAPER, R.drawable.mn_wallpaper, getString(R.string.set_wallpaper))
             com.temzit.gallery.ui.common.IconMenu.show(anchor, entries) { id ->
                 when (id) {
                     MENU_FAV -> currentItem()?.let { cur -> toggleFavorite(cur) }

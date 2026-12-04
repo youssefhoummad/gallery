@@ -109,7 +109,7 @@
     <string name="folder_unpin_action">Unpin</string>
     <string name="favorite">Add to favorites</string>
     <string name="unfavorite">Remove from favorites</string>
-    <string name="favorites_label">Favorites</string>
+    <string name="favorites_label">Favorites only</string>
     <string name="set_wallpaper">Set as wallpaper</string>
     <string name="wallpaper_unsupported">No app can set the wallpaper</string>
     <string name="action_more">More</string>

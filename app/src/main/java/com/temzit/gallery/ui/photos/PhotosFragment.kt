@@ -133,7 +133,7 @@ class PhotosFragment : Fragment(R.layout.fragment_photos), SearchToggle {
                 getString(R.string.sort_newest), getString(R.string.sort_oldest),
                 getString(R.string.sort_name), getString(R.string.sort_size)
             )
-            if (viewModel.isPhotosTab) {
+            if (viewModel.isPhotosTab || viewModel.videosOnly) {
                 // Favorites sits in the sort button by request: picking it filters the
                 // grid to favorites; picking a sort order returns to the full library.
                 val ctx = requireContext()
@@ -142,13 +142,6 @@ class PhotosFragment : Fragment(R.layout.fragment_photos), SearchToggle {
                     orientation = android.widget.LinearLayout.VERTICAL
                     setPadding((24 * dp).toInt(), (8 * dp).toInt(), (24 * dp).toInt(), 0)
                 }
-                // Favorites is its own filter, combinable with any sort order below.
-                val favBox = com.google.android.material.checkbox.MaterialCheckBox(ctx).apply {
-                    text = getString(R.string.favorites_label)
-                    isChecked = viewModel.favFilter.value
-                    setOnCheckedChangeListener { _, on -> viewModel.favFilter.value = on }
-                }
-                box.addView(favBox)
                 val group = android.widget.RadioGroup(ctx)
                 val dialog = MaterialAlertDialogBuilder(ctx)
                     .setTitle(R.string.action_sort)
@@ -166,6 +159,16 @@ class PhotosFragment : Fragment(R.layout.fragment_photos), SearchToggle {
                     })
                 }
                 box.addView(group)
+                // Favorites is its own filter, combinable with any sort order below.
+                val favBox = com.google.android.material.checkbox.MaterialCheckBox(ctx).apply {
+                    text = getString(R.string.favorites_label)
+                    buttonDrawable = androidx.appcompat.content.res.AppCompatResources.getDrawable(ctx, R.drawable.fav_filter_button)
+                    buttonTintList = android.content.res.ColorStateList.valueOf(
+                        com.google.android.material.color.MaterialColors.getColor(this, com.google.android.material.R.attr.colorOnSurfaceVariant))
+                    isChecked = viewModel.favFilter.value
+                    setOnCheckedChangeListener { _, on -> viewModel.favFilter.value = on }
+                }
+                box.addView(favBox)
                 dialog.show()
             } else {
                 val checked = options.indexOf(viewModel.sort.value)

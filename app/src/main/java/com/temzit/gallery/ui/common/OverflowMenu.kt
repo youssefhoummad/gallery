@@ -12,12 +12,12 @@ object OverflowMenu {
     fun show(context: Context, anchor: View) {
         val api30 = android.os.Build.VERSION.SDK_INT >= 30
         val entries = mutableListOf<IconMenu.Entry>()
-        if (api30) entries += IconMenu.Entry(1, R.drawable.ic_delete, context.getString(R.string.menu_trash))
-        if (com.temzit.gallery.faces.FaceFeature.ENABLED) entries += IconMenu.Entry(6, R.drawable.ic_people, context.getString(R.string.menu_people))
-        entries += IconMenu.Entry(2, R.drawable.ic_settings, context.getString(R.string.menu_settings))
-        entries += IconMenu.Entry(3, R.drawable.ic_info, context.getString(R.string.menu_about))
-        entries += IconMenu.Entry(4, R.drawable.ic_language, context.getString(R.string.menu_language))
-        entries += IconMenu.Entry(5, R.drawable.ic_guide, context.getString(R.string.intro_replay))
+        if (api30) entries += IconMenu.Entry(1, R.drawable.mn_trash, context.getString(R.string.menu_trash))
+        if (com.temzit.gallery.faces.FaceFeature.ENABLED) entries += IconMenu.Entry(6, R.drawable.mn_people, context.getString(R.string.menu_people))
+        entries += IconMenu.Entry(2, R.drawable.mn_settings, context.getString(R.string.menu_settings))
+        entries += IconMenu.Entry(3, R.drawable.mn_info, context.getString(R.string.menu_about))
+        entries += IconMenu.Entry(4, R.drawable.mn_language, context.getString(R.string.menu_language))
+        entries += IconMenu.Entry(5, R.drawable.mn_guide, context.getString(R.string.intro_replay))
         IconMenu.show(anchor, entries) { id ->
             when (id) {
                 1 -> context.startActivity(Intent(context, TrashActivity::class.java))

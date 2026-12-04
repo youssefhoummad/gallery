@@ -38,11 +38,11 @@ object IconMenu {
             }
             clipToOutline = true
             outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
-            elevation = 8 * dp
+            elevation = 4 * dp
         }
         // Transparent frame leaves room for the shadow around the rounded card.
         val frame = android.widget.FrameLayout(ctx).apply {
-            val m = (12 * dp).toInt()
+            val m = (16 * dp).toInt()
             setPadding(m, m, m, m)
             addView(list, ViewGroup.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
@@ -84,7 +84,7 @@ object IconMenu {
         anchor.getLocationOnScreen(loc)
         val screenW = ctx.resources.displayMetrics.widthPixels
         // Align the card with the anchor, kept fully on screen.
-        val x = (loc[0] - (8 * dp).toInt()).coerceIn(0, (screenW - frame.measuredWidth).coerceAtLeast(0))
-        popup.showAtLocation(anchor.rootView, Gravity.TOP or Gravity.LEFT, x, loc[1] + anchor.height - (12 * dp).toInt())
+        val x = (loc[0] - (12 * dp).toInt()).coerceIn(0, (screenW - frame.measuredWidth).coerceAtLeast(0))
+        popup.showAtLocation(anchor.rootView, Gravity.TOP or Gravity.LEFT, x, loc[1] + anchor.height - (16 * dp).toInt())
     }
 }

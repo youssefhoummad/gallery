@@ -37,7 +37,7 @@ def close_search():
 def top(n):return int(re.findall(r'\d+',n.get('bounds'))[1])
 
 T=dict(skip='تخطي',photos='الصور',folders='المجلدات',videos='الفيديو',empty='لا توجد صور أو فيديوهات',
-       empty_videos='لا توجد فيديوهات',fav='المفضلة',size='الحجم',newest='الأحدث أولاً',pin='تثبيت في الأعلى',hide='إخفاء',
+       empty_videos='لا توجد فيديوهات',fav='المفضلة فقط',size='الحجم',newest='الأحدث أولاً',pin='تثبيت في الأعلى',hide='إخفاء',
        settings='الإعدادات',excluded='المجلدات المستثناة',show='إظهار',wallpaper='تعيين كخلفية',
        fav_on='إزالة من المفضلة',fav_add='إضافة إلى المفضلة',info='معلومات')
 
@@ -141,6 +141,10 @@ if thumbs()!=all_count:fail('unticking favorites did not restore the full grid')
 # 4. Exclusion also covers the Videos tab.
 tap_text(T['videos']);time.sleep(2.5)
 if has_text(T['empty_videos']):fail('fixture video missing from Videos tab')
+tap_id('btn_sort');time.sleep(1)
+shot('f66-videos-sort-dialog')
+if not has_text(T['fav']):fail('favorites filter missing from the Videos sort dialog')
+shell('input','keyevent','4');time.sleep(1)
 tap_text(T['folders']);time.sleep(2)
 if not has_text('VidTest'):fail('VidTest folder missing')
 longpress_text('VidTest')
