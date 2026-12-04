@@ -25,6 +25,8 @@ import kotlinx.coroutines.flow.map
  * delete filtering and day-header separators (date sorts only). Used by both
  * PhotosViewModel and FolderViewModel.
  */
+private data class PagerInput(val q: String, val s: MediaSort, val d: Set<Long>, val favOnly: Boolean)
+
 @OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
 fun mediaListPager(
     getMedia: GetMediaUseCase,
@@ -35,12 +37,15 @@ fun mediaListPager(
     favoritesOnly: Boolean,
     mediaFilter: MediaFilter,
     scope: CoroutineScope,
-    applyExclusions: Boolean = false
+    applyExclusions: Boolean = false,
+    favFilter: MutableStateFlow<Boolean>? = null
 ): Flow<PagingData<MediaListItem>> =
-    combine(query, sort, deletedIds) { q, s, d -> Triple(q.trim(), s, d) }
+    combine(query, sort, deletedIds, favFilter ?: MutableStateFlow(false)) { q, s, d, f ->
+        PagerInput(q.trim(), s, d, f)
+    }
         .debounce(250)
-        .flatMapLatest { (q, s, d) ->
-            getMedia(bucketIds, q.ifBlank { null }, s, favoritesOnly, mediaFilter, applyExclusions)
+        .flatMapLatest { (q, s, d, favOnly) ->
+            getMedia(bucketIds, q.ifBlank { null }, s, favoritesOnly || favOnly, mediaFilter, applyExclusions)
                 .map { paging -> paging.filter { it.id !in d } }
                 .map { paging -> paging.map { MediaListItem.Entry(it) as MediaListItem } }
                 .map { paging ->

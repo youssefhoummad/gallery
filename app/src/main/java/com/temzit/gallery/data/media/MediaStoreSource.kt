@@ -77,8 +77,11 @@ class MediaStoreSource @Inject constructor(
         }
         if (!query.isNullOrBlank()) {
             if (dateRanges == null) {
-                selection += if (personIds.isEmpty()) " AND ${MediaStore.Files.FileColumns.DISPLAY_NAME} LIKE ?"
-                    else " AND (${MediaStore.Files.FileColumns.DISPLAY_NAME} LIKE ? OR ${MediaStore.Files.FileColumns._ID} IN (${personIds.joinToString(",")}))"
+                // Name search matches the file name, the folder name, and people.
+                val like = "${MediaStore.Files.FileColumns.DISPLAY_NAME} LIKE ? OR ${MediaStore.Files.FileColumns.BUCKET_DISPLAY_NAME} LIKE ?"
+                selection += if (personIds.isEmpty()) " AND ($like)"
+                    else " AND ($like OR ${MediaStore.Files.FileColumns._ID} IN (${personIds.joinToString(",")}))"
+                args += "%${query.trim()}%"
                 args += "%${query.trim()}%"
             }
             // Date searches are filtered in Kotlin below: MediaProvider rejects date columns
@@ -134,7 +137,7 @@ class MediaStoreSource @Inject constructor(
             MediaStore.Files.FileColumns.HEIGHT,
             MediaStore.Files.FileColumns.MIME_TYPE,
             "duration"
-        )
+        ) + if (Build.VERSION.SDK_INT >= 29) arrayOf(MediaStore.MediaColumns.IS_FAVORITE) else emptyArray()
         val byId = HashMap<Long, MediaItem>(ids.size * 2)
         ids.chunked(400).forEach { chunk ->
             val placeholders = chunk.joinToString(",") { "?" }
@@ -154,6 +157,7 @@ class MediaStoreSource @Inject constructor(
                 val hIx = c.getColumnIndexOrThrow(MediaStore.Files.FileColumns.HEIGHT)
                 val mimeIx = c.getColumnIndexOrThrow(MediaStore.Files.FileColumns.MIME_TYPE)
                 val durIx = c.getColumnIndex("duration")
+                val favIx = if (Build.VERSION.SDK_INT >= 29) c.getColumnIndex(MediaStore.MediaColumns.IS_FAVORITE) else -1
                 while (c.moveToNext()) {
                     val id = c.getLong(idIx)
                     var taken = c.getLong(dtIx)
@@ -172,7 +176,8 @@ class MediaStoreSource @Inject constructor(
                         size = if (c.isNull(sizeIx)) 0L else c.getLong(sizeIx),
                         width = if (c.isNull(wIx)) 0 else c.getInt(wIx),
                         height = if (c.isNull(hIx)) 0 else c.getInt(hIx),
-                        mimeType = c.getString(mimeIx)
+                        mimeType = c.getString(mimeIx),
+                        isFavorite = favIx >= 0 && !c.isNull(favIx) && c.getInt(favIx) != 0
                     )
                 }
             }
@@ -348,6 +353,37 @@ class MediaStoreSource @Inject constructor(
                     EditOutcome.NeedsApproval(e.userAction.actionIntent.intentSender)
                 } else EditOutcome.Failed
             } catch (_: Exception) { EditOutcome.Failed }
+        }
+
+    /** Same consent flow as editMedia, for the favorite flag. */
+    suspend fun setFavorite(uri: Uri, favorite: Boolean): EditOutcome =
+        withContext(Dispatchers.IO) {
+            if (Build.VERSION.SDK_INT >= 30) {
+                return@withContext try {
+                    EditOutcome.NeedsApproval(
+                        MediaStore.createWriteRequest(resolver, listOf(uri)).intentSender
+                    )
+                } catch (e: Exception) { android.util.Log.w("EditMedia", "createWriteRequest failed", e); EditOutcome.Failed }
+            }
+            return@withContext try {
+                if (performSetFavorite(uri, favorite)) EditOutcome.Done else EditOutcome.Failed
+            } catch (e: SecurityException) {
+                if (Build.VERSION.SDK_INT == 29 && e is android.app.RecoverableSecurityException) {
+                    EditOutcome.NeedsApproval(e.userAction.actionIntent.intentSender)
+                } else EditOutcome.Failed
+            } catch (_: Exception) { EditOutcome.Failed }
+        }
+
+    suspend fun performSetFavorite(uri: Uri, favorite: Boolean): Boolean =
+        withContext(Dispatchers.IO) {
+            if (Build.VERSION.SDK_INT < 29) return@withContext false
+            try {
+                val values = ContentValues().apply { put(MediaStore.MediaColumns.IS_FAVORITE, if (favorite) 1 else 0) }
+                resolver.update(uri, values, null, null) > 0
+            } catch (e: Exception) {
+                android.util.Log.w("EditMedia", "favorite failed for $uri", e)
+                false
+            }
         }
 
     suspend fun performEdit(uri: Uri, newName: String?, newDateTaken: Long?): Boolean =

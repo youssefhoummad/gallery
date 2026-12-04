@@ -17,7 +17,8 @@ data class MediaItem(
     val width: Int,
     val height: Int,
     val mimeType: String?,
-    val expiresAtMs: Long = 0L
+    val expiresAtMs: Long = 0L,
+    val isFavorite: Boolean = false
 )
 
 data class IdDate(val id: Long, val dateTaken: Long, val type: MediaType)

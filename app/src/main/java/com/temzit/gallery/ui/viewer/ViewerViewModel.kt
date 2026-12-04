@@ -104,6 +104,18 @@ class ViewerViewModel @Inject constructor(
     suspend fun editMedia(item: MediaItem, newName: String?, newDateTaken: Long?) =
         store.editMedia(item.uri, newName, newDateTaken)
 
+    fun notifyChanged() = repository.notifyChanged()
+
+    suspend fun setFavorite(item: MediaItem, favorite: Boolean) =
+        store.setFavorite(item.uri, favorite)
+
+    suspend fun performSetFavorite(item: MediaItem, favorite: Boolean) =
+        store.performSetFavorite(item.uri, favorite)
+
+    fun patchFavorite(pos: Int, favorite: Boolean) {
+        cache[pos]?.let { cache[pos] = it.copy(isFavorite = favorite) }
+    }
+
     suspend fun performEdit(item: MediaItem, newName: String?, newDateTaken: Long?) =
         store.performEdit(item.uri, newName, newDateTaken)
 

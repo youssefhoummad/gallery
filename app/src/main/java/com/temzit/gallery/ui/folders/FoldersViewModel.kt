@@ -18,21 +18,24 @@ enum class FolderSort { COUNT_DESC, NAME_ASC }
 class FoldersViewModel @Inject constructor(
     private val getFolders: GetFoldersUseCase,
     private val repository: MediaRepository,
-    private val exclusions: com.temzit.gallery.data.ExclusionStore
+    private val exclusions: com.temzit.gallery.data.ExclusionStore,
+    private val pinnedStore: com.temzit.gallery.data.PinnedStore
 ) : ViewModel() {
 
     private val raw = MutableStateFlow<List<FolderInfo>>(emptyList())
     val query = MutableStateFlow("")
     val sort = MutableStateFlow(FolderSort.COUNT_DESC)
 
-    val folders: Flow<List<FolderInfo>> = combine(raw, query, sort) { list, q, s ->
+    val folders: Flow<List<FolderInfo>> = combine(raw, query, sort, pinnedStore.pinned) { list, q, s, pinned ->
         val trimmed = q.trim()
         val filtered = if (trimmed.isEmpty()) list
         else list.filter { it.name.contains(trimmed, ignoreCase = true) }
-        when (s) {
+        val sorted = when (s) {
             FolderSort.COUNT_DESC -> filtered.sortedByDescending { it.count }
             FolderSort.NAME_ASC -> filtered.sortedBy { it.name.lowercase() }
         }
+        // Pinned folders first, keeping the chosen order inside each group.
+        sorted.sortedByDescending { f -> f.bucketIds.any { it in pinned } }
     }
 
     val error = MutableStateFlow<Throwable?>(null)
@@ -50,6 +53,10 @@ class FoldersViewModel @Inject constructor(
     fun isExcluded(folder: FolderInfo): Boolean = folder.bucketIds.all { exclusions.isExcluded(it) }
 
     fun setExcluded(folder: FolderInfo, excluded: Boolean) = exclusions.setExcluded(folder.bucketIds, excluded)
+
+    fun isPinned(folder: FolderInfo): Boolean = folder.bucketIds.any { pinnedStore.isPinned(it) }
+
+    fun setPinned(folder: FolderInfo, pinned: Boolean) = pinnedStore.setPinned(folder.bucketIds, pinned)
 
     fun refresh() {
         viewModelScope.launch {

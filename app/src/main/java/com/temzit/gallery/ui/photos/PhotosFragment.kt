@@ -77,7 +77,7 @@ class PhotosFragment : Fragment(R.layout.fragment_photos), SearchToggle {
             onClick = { item ->
                 if (viewModel.selection.value.isNotEmpty()) viewModel.toggleSelect(item)
                 else ViewerActivity.start(
-                    requireContext(), viewModel.favoritesOnly, null, item.id,
+                    requireContext(), viewModel.effectiveFavoritesOnly(), null, item.id,
                     viewModel.query.value, viewModel.sort.value, viewModel.mediaFilter,
                     viewModel.applyExclusions
                 )
@@ -128,19 +128,38 @@ class PhotosFragment : Fragment(R.layout.fragment_photos), SearchToggle {
         view.findViewById<ImageButton>(R.id.btn_search).visibility = View.GONE
         view.findViewById<ImageButton>(R.id.btn_search_close).setOnClickListener { toggleSearchUi() }
         view.findViewById<ImageButton>(R.id.btn_sort).setOnClickListener {
-            val labels = arrayOf(
+            val options = MediaSort.entries.toTypedArray()
+            val sortLabels = arrayOf(
                 getString(R.string.sort_newest), getString(R.string.sort_oldest),
                 getString(R.string.sort_name), getString(R.string.sort_size)
             )
-            val options = MediaSort.entries.toTypedArray()
-            val checked = options.indexOf(viewModel.sort.value)
-            MaterialAlertDialogBuilder(requireContext())
-                .setTitle(R.string.action_sort)
-                .setSingleChoiceItems(labels, checked) { dialog, which ->
-                    viewModel.sort.value = options[which]
-                    dialog.dismiss()
-                }
-                .show()
+            if (viewModel.isPhotosTab) {
+                // Favorites sits in the sort button by request: picking it filters the
+                // grid to favorites; picking a sort order returns to the full library.
+                val labels = arrayOf(getString(R.string.favorites_label)) + sortLabels
+                val checked = if (viewModel.favFilter.value) 0
+                    else options.indexOf(viewModel.sort.value) + 1
+                MaterialAlertDialogBuilder(requireContext())
+                    .setTitle(R.string.action_sort)
+                    .setSingleChoiceItems(labels, checked) { dialog, which ->
+                        if (which == 0) viewModel.favFilter.value = true
+                        else {
+                            viewModel.favFilter.value = false
+                            viewModel.sort.value = options[which - 1]
+                        }
+                        dialog.dismiss()
+                    }
+                    .show()
+            } else {
+                val checked = options.indexOf(viewModel.sort.value)
+                MaterialAlertDialogBuilder(requireContext())
+                    .setTitle(R.string.action_sort)
+                    .setSingleChoiceItems(sortLabels, checked) { dialog, which ->
+                        viewModel.sort.value = options[which]
+                        dialog.dismiss()
+                    }
+                    .show()
+            }
         }
         view.findViewById<ImageButton>(R.id.btn_view).setOnClickListener {
             tileDp = when (tileDp) { 120 -> 90; 90 -> 180; else -> 120 }

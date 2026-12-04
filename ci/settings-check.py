@@ -72,10 +72,11 @@ for lang,t in T.items():
  if has_text(t['empty']):fail('fixtures missing from Photos search before exclusion')
  close_search()
 
- # Long-press the folder in the Folders tab and hide it.
+ # Long-press the folder in the Folders tab and hide it (menu, then confirm).
  tap_text(t['folders']);time.sleep(2)
  if not has_text('ExcludeTest'):fail('fixture folder missing from Folders tab')
  longpress_text('ExcludeTest')
+ tap_text(t['hide']);time.sleep(1)
  tap_text(t['hide']);time.sleep(1.5)
 
  # Photos tab no longer finds them.

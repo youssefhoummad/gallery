@@ -70,6 +70,23 @@ class ViewerActivity : AppCompatActivity() {
         if (result.resultCode == Activity.RESULT_OK) removeCurrent()
     }
 
+    private data class PendingFav(val item: com.temzit.gallery.data.media.MediaItem, val favorite: Boolean)
+
+    private var pendingFav: PendingFav? = null
+
+    private val favLauncher = registerForActivityResult(
+        ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        val pending = pendingFav
+        pendingFav = null
+        if (result.resultCode == Activity.RESULT_OK && pending != null) {
+            lifecycleScope.launch {
+                if (viewModel.performSetFavorite(pending.item, pending.favorite)) onFavChanged(pending)
+                else toast(getString(R.string.save_failed))
+            }
+        }
+    }
+
     private data class PendingEdit(val item: com.temzit.gallery.data.media.MediaItem, val name: String?, val date: Long?)
 
     private var pendingEdit: PendingEdit? = null
@@ -180,6 +197,19 @@ class ViewerActivity : AppCompatActivity() {
         findViewById<ImageButton>(R.id.btn_info).setOnClickListener {
             if (infoPanel.visibility == View.VISIBLE) closeInfoSheet() else openInfoSheet()
         }
+        findViewById<ImageButton>(R.id.btn_fav).setOnClickListener {
+            val item = currentItem() ?: return@setOnClickListener
+            toggleFavorite(item)
+        }
+        findViewById<ImageButton>(R.id.btn_more).setOnClickListener { anchor ->
+            val popup = android.widget.PopupMenu(this, anchor)
+            popup.menu.add(0, 1, 0, R.string.set_wallpaper)
+            popup.setOnMenuItemClickListener {
+                if (it.itemId == 1) setWallpaper()
+                true
+            }
+            popup.show()
+        }
         findViewById<com.google.android.material.button.MaterialButton>(R.id.btn_save_info)
             .setOnClickListener { saveInfo() }
         findViewById<TextView>(R.id.edit_date).setOnClickListener { pickSheetDate() }
@@ -220,6 +250,52 @@ class ViewerActivity : AppCompatActivity() {
 
     private fun currentItem() = viewModel.peek(current)
 
+    private fun toggleFavorite(item: com.temzit.gallery.data.media.MediaItem) {
+        val target = !item.isFavorite
+        lifecycleScope.launch {
+            when (val outcome = viewModel.setFavorite(item, target)) {
+                is MediaStoreSource.EditOutcome.NeedsApproval -> {
+                    pendingFav = PendingFav(item, target)
+                    favLauncher.launch(
+                        androidx.activity.result.IntentSenderRequest.Builder(outcome.sender).build()
+                    )
+                }
+                MediaStoreSource.EditOutcome.Done -> onFavChanged(PendingFav(item, target))
+                MediaStoreSource.EditOutcome.Failed -> toast(getString(R.string.save_failed))
+            }
+        }
+    }
+
+    private fun onFavChanged(pending: PendingFav) {
+        viewModel.patchFavorite(current, pending.favorite)
+        viewModel.notifyChanged()
+        updateFavButton(pending.item.copy(isFavorite = pending.favorite))
+    }
+
+    private fun updateFavButton(item: com.temzit.gallery.data.media.MediaItem?) {
+        val btn = findViewById<ImageButton>(R.id.btn_fav)
+        if (item == null || item.id < 0) {
+            btn.visibility = View.GONE
+            return
+        }
+        btn.visibility = View.VISIBLE
+        btn.setImageResource(if (item.isFavorite) R.drawable.ic_fav_filled else R.drawable.ic_fav_outline)
+        btn.contentDescription = getString(if (item.isFavorite) R.string.unfavorite else R.string.favorite)
+    }
+
+    private fun setWallpaper() {
+        val item = currentItem() ?: return
+        try {
+            startActivity(Intent(Intent.ACTION_ATTACH_DATA).apply {
+                setDataAndType(item.uri, item.mimeType ?: "image/*")
+                putExtra("mimeType", item.mimeType ?: "image/*")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            })
+        } catch (e: android.content.ActivityNotFoundException) {
+            toast(getString(R.string.wallpaper_unsupported))
+        }
+    }
+
     private fun updateTitle() {
         val titleDate = findViewById<TextView>(R.id.title_date)
         val editBtn = findViewById<ImageButton>(R.id.btn_edit)
@@ -233,6 +309,7 @@ class ViewerActivity : AppCompatActivity() {
                 formatDateTime(ids[current].dateTaken) else ""
             editBtn.visibility = View.GONE
         }
+        updateFavButton(item)
         lifecycleScope.launch {
             if (item == null && viewModel.state.value != null) {
                 viewModel.itemAt(current)
@@ -241,6 +318,7 @@ class ViewerActivity : AppCompatActivity() {
                     val titleD = findViewById<TextView>(R.id.title_date)
                     now?.let { titleD.text = formatDateTime(it.dateTaken) }
                     editBtn.visibility = if (now?.type == MediaType.IMAGE) View.VISIBLE else View.GONE
+                    updateFavButton(now)
                 }
             }
         }

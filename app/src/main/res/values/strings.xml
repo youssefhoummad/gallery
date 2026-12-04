@@ -101,8 +101,16 @@
     <string name="settings_face_scan_error">تعذّر إتمام الفحص</string>
     <string name="settings_system">إعدادات التطبيق في النظام</string>
     <string name="excluded_empty">لا توجد مجلدات مستثناة</string>
-    <string name="folder_hide_message">إخفاء هذا المجلد من تبويب الصور؟ سيبقى ظاهراً في تبويب المجلدات.</string>
+    <string name="folder_hide_message">إخفاء هذا المجلد من تبويبي الصور والفيديو؟ سيبقى ظاهراً في تبويب المجلدات.</string>
     <string name="folder_hide_action">إخفاء</string>
-    <string name="folder_unhide_message">إظهار هذا المجلد في تبويب الصور مجدداً؟</string>
+    <string name="folder_unhide_message">إظهار هذا المجلد في تبويبي الصور والفيديو مجدداً؟</string>
     <string name="folder_unhide_action">إظهار</string>
+    <string name="folder_pin_action">تثبيت في الأعلى</string>
+    <string name="folder_unpin_action">إزالة التثبيت</string>
+    <string name="favorite">إضافة إلى المفضلة</string>
+    <string name="unfavorite">إزالة من المفضلة</string>
+    <string name="favorites_label">المفضلة</string>
+    <string name="set_wallpaper">تعيين كخلفية</string>
+    <string name="wallpaper_unsupported">لا يوجد تطبيق لتعيين الخلفية</string>
+    <string name="action_more">المزيد</string>
 </resources>

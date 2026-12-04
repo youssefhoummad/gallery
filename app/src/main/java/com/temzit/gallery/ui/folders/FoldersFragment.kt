@@ -110,9 +110,24 @@ class FoldersFragment : Fragment(R.layout.fragment_folders), SearchToggle {
         }
     }
 
-    /** Long-press on a folder: hide it from the Photos tab, or show it again. */
+    /** Long-press on a folder: pin it to the top, or hide it from the Photos tab. */
     private fun confirmExclude(folder: com.temzit.gallery.data.media.FolderInfo) {
+        val pinned = viewModel.isPinned(folder)
         val excluded = viewModel.isExcluded(folder)
+        val items = arrayOf(
+            getString(if (pinned) R.string.folder_unpin_action else R.string.folder_pin_action),
+            getString(if (excluded) R.string.folder_unhide_action else R.string.folder_hide_action)
+        )
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle(folder.name)
+            .setItems(items) { _, which ->
+                if (which == 0) viewModel.setPinned(folder, !pinned)
+                else confirmHide(folder, excluded)
+            }
+            .show()
+    }
+
+    private fun confirmHide(folder: com.temzit.gallery.data.media.FolderInfo, excluded: Boolean) {
         MaterialAlertDialogBuilder(requireContext())
             .setTitle(folder.name)
             .setMessage(if (excluded) R.string.folder_unhide_message else R.string.folder_hide_message)

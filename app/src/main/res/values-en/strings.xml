@@ -101,8 +101,16 @@
     <string name="settings_face_scan_error">Scan could not finish</string>
     <string name="settings_system">System app settings</string>
     <string name="excluded_empty">No excluded folders</string>
-    <string name="folder_hide_message">Hide this folder from the Photos tab? It will still appear in the Folders tab.</string>
+    <string name="folder_hide_message">Hide this folder from the Photos and Videos tabs? It will still appear in the Folders tab.</string>
     <string name="folder_hide_action">Hide</string>
-    <string name="folder_unhide_message">Show this folder in the Photos tab again?</string>
+    <string name="folder_unhide_message">Show this folder in the Photos and Videos tabs again?</string>
     <string name="folder_unhide_action">Show</string>
+    <string name="folder_pin_action">Pin to top</string>
+    <string name="folder_unpin_action">Unpin</string>
+    <string name="favorite">Add to favorites</string>
+    <string name="unfavorite">Remove from favorites</string>
+    <string name="favorites_label">Favorites</string>
+    <string name="set_wallpaper">Set as wallpaper</string>
+    <string name="wallpaper_unsupported">No app can set the wallpaper</string>
+    <string name="action_more">More</string>
 </resources>
