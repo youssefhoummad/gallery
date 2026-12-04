@@ -196,21 +196,31 @@ class ViewerActivity : AppCompatActivity() {
         }
         findViewById<ImageButton>(R.id.btn_more).setOnClickListener { anchor ->
             val item = currentItem()
-            val popup = android.widget.PopupMenu(this, anchor)
+            val entries = mutableListOf<com.temzit.gallery.ui.common.IconMenu.Entry>()
             if (item != null && item.id >= 0) {
-                popup.menu.add(0, MENU_FAV, 0, if (item.isFavorite) R.string.unfavorite else R.string.favorite)
+                entries += com.temzit.gallery.ui.common.IconMenu.Entry(
+                    MENU_FAV,
+                    if (item.isFavorite) R.drawable.ic_fav_filled else R.drawable.ic_fav_outline,
+                    getString(if (item.isFavorite) R.string.unfavorite else R.string.favorite)
+                )
             }
-            popup.menu.add(0, MENU_INFO, 1, R.string.info)
-            popup.menu.add(0, MENU_WALLPAPER, 2, R.string.set_wallpaper)
-            popup.setOnMenuItemClickListener {
-                when (it.itemId) {
+            if (item?.type == MediaType.IMAGE) {
+                entries += com.temzit.gallery.ui.common.IconMenu.Entry(MENU_EDIT, R.drawable.ic_edit, getString(R.string.edit))
+            }
+            entries += com.temzit.gallery.ui.common.IconMenu.Entry(MENU_INFO, R.drawable.ic_info, getString(R.string.info))
+            entries += com.temzit.gallery.ui.common.IconMenu.Entry(MENU_WALLPAPER, R.drawable.ic_wallpaper, getString(R.string.set_wallpaper))
+            com.temzit.gallery.ui.common.IconMenu.show(anchor, entries) { id ->
+                when (id) {
                     MENU_FAV -> currentItem()?.let { cur -> toggleFavorite(cur) }
+                    MENU_EDIT -> currentItem()?.let { cur ->
+                        startActivity(Intent(this, EditorActivity::class.java).apply {
+                            putExtra(EditorActivity.EXTRA_URI, cur.uri)
+                        })
+                    }
                     MENU_INFO -> if (infoPanel.visibility == View.VISIBLE) closeInfoSheet() else openInfoSheet()
                     MENU_WALLPAPER -> setWallpaper()
                 }
-                true
             }
-            popup.show()
         }
         findViewById<com.google.android.material.button.MaterialButton>(R.id.btn_save_info)
             .setOnClickListener { saveInfo() }
@@ -240,13 +250,6 @@ class ViewerActivity : AppCompatActivity() {
                 .setPositiveButton(R.string.delete) { _, _ -> deleteCurrent(item) }
                 .show()
         }
-        findViewById<ImageButton>(R.id.btn_edit).setOnClickListener {
-            val item = currentItem() ?: return@setOnClickListener
-            startActivity(Intent(this, EditorActivity::class.java).apply {
-                putExtra(EditorActivity.EXTRA_URI, item.uri)
-            })
-        }
-
         updateTitle()
     }
 
@@ -288,16 +291,13 @@ class ViewerActivity : AppCompatActivity() {
 
     private fun updateTitle() {
         val titleDate = findViewById<TextView>(R.id.title_date)
-        val editBtn = findViewById<ImageButton>(R.id.btn_edit)
         val item = currentItem()
         if (item != null) {
             titleDate.text = formatDateTime(item.dateTaken)
-            editBtn.visibility = if (item.type == MediaType.IMAGE) View.VISIBLE else View.GONE
         } else {
             val ids = viewModel.state.value?.ids
             titleDate.text = if (ids != null && current in ids.indices)
                 formatDateTime(ids[current].dateTaken) else ""
-            editBtn.visibility = View.GONE
         }
         lifecycleScope.launch {
             if (item == null && viewModel.state.value != null) {
@@ -306,7 +306,6 @@ class ViewerActivity : AppCompatActivity() {
                     val now = currentItem()
                     val titleD = findViewById<TextView>(R.id.title_date)
                     now?.let { titleD.text = formatDateTime(it.dateTaken) }
-                    editBtn.visibility = if (now?.type == MediaType.IMAGE) View.VISIBLE else View.GONE
                 }
             }
         }
@@ -856,6 +855,7 @@ class ViewerActivity : AppCompatActivity() {
         private const val MENU_FAV = 1
         private const val MENU_INFO = 2
         private const val MENU_WALLPAPER = 3
+        private const val MENU_EDIT = 4
         private const val DISMISS_DISTANCE = 0.09f
         const val EXTRA_BUCKET_IDS = "bucket_ids"
         const val EXTRA_START_ID = "start_id"

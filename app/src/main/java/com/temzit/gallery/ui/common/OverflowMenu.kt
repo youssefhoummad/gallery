@@ -3,7 +3,6 @@ package com.temzit.gallery.ui.common
 import android.content.Context
 import android.content.Intent
 import android.view.View
-import android.widget.PopupMenu
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.temzit.gallery.R
 import com.temzit.gallery.ui.folders.TrashActivity
@@ -11,16 +10,16 @@ import com.temzit.gallery.ui.folders.TrashActivity
 /** Three-dots menu: recycle bin, settings, about. */
 object OverflowMenu {
     fun show(context: Context, anchor: View) {
-        val menu = PopupMenu(context, anchor)
         val api30 = android.os.Build.VERSION.SDK_INT >= 30
-        if (api30) menu.menu.add(0, 1, 0, R.string.menu_trash)
-        if (com.temzit.gallery.faces.FaceFeature.ENABLED) menu.menu.add(0, 6, 0, R.string.menu_people)
-        menu.menu.add(0, 2, 1, R.string.menu_settings)
-        menu.menu.add(0, 3, 2, R.string.menu_about)
-        menu.menu.add(0, 4, 3, R.string.menu_language)
-        menu.menu.add(0, 5, 4, R.string.intro_replay)
-        menu.setOnMenuItemClickListener {
-            when (it.itemId) {
+        val entries = mutableListOf<IconMenu.Entry>()
+        if (api30) entries += IconMenu.Entry(1, R.drawable.ic_delete, context.getString(R.string.menu_trash))
+        if (com.temzit.gallery.faces.FaceFeature.ENABLED) entries += IconMenu.Entry(6, R.drawable.ic_people, context.getString(R.string.menu_people))
+        entries += IconMenu.Entry(2, R.drawable.ic_settings, context.getString(R.string.menu_settings))
+        entries += IconMenu.Entry(3, R.drawable.ic_info, context.getString(R.string.menu_about))
+        entries += IconMenu.Entry(4, R.drawable.ic_language, context.getString(R.string.menu_language))
+        entries += IconMenu.Entry(5, R.drawable.ic_guide, context.getString(R.string.intro_replay))
+        IconMenu.show(anchor, entries) { id ->
+            when (id) {
                 1 -> context.startActivity(Intent(context, TrashActivity::class.java))
                 2 -> context.startActivity(Intent(context, com.temzit.gallery.ui.settings.SettingsActivity::class.java))
                 6 -> context.startActivity(Intent(context, com.temzit.gallery.faces.ui.PeopleActivity::class.java))
@@ -28,9 +27,7 @@ object OverflowMenu {
                 4 -> language(context)
                 5 -> context.startActivity(Intent(context, com.temzit.gallery.ui.main.WelcomeActivity::class.java))
             }
-            true
         }
-        menu.show()
     }
 
     /** Shared with the settings page, which has its own About row. */

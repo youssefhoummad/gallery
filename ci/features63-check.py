@@ -78,10 +78,11 @@ ns=[n for n in ui() if n.get('resource-id')==PKG+':id/thumb']
 if not ns:fail('no grid tile to open')
 tap(ns[0]);time.sleep(2)
 shot('f63-viewer')
-ns=[n for n in ui() if n.get('resource-id')==PKG+':id/btn_fav' or n.get('resource-id')==PKG+':id/btn_info']
+ns=[n for n in ui() if n.get('resource-id') in (PKG+':id/btn_fav',PKG+':id/btn_info',PKG+':id/btn_edit')]
 if ns:fail('heart/info icons still in the viewer top bar')
 tap_id('btn_more');time.sleep(1)
 shot('f63-menu-before')
+if not has_text('تحرير'):fail('edit entry missing from the viewer menu')
 tap_text(T['fav_add']);time.sleep(2)
 ns=[n for n in ui() if (n.get('resource-id') or '').endswith(('permission_allow_button','button1')) or n.get('text') in ('Allow','السماح','السماح للتطبيق')]
 if ns:tap(ns[0]);time.sleep(2)
@@ -165,4 +166,9 @@ pin=[n for n in ns if n.get('text')=='PinTest']
 if not pin or not all(top(pin[0])<=top(n) for n in ns):fail('pinned folder is not on top')
 if not [n for n in ui() if n.get('text')=='PinTest' and 'مثبّت' in (n.get('content-desc') or '')]:fail('pinned folder has no pin marker')
 shot('f63-pinned')
+tap_id('btn_more');time.sleep(1)
+for lab in (T['settings'],'حول التطبيق','اللغة','دليل الاستخدام'):
+    if not has_text(lab):fail('main menu entry missing: '+lab)
+shot('f65-main-menu')
+shell('input','keyevent','4');time.sleep(1)
 print('PASS features63: folder search, favorites, wallpaper entry, videos exclusion, pin')
