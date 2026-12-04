@@ -136,20 +136,37 @@ class PhotosFragment : Fragment(R.layout.fragment_photos), SearchToggle {
             if (viewModel.isPhotosTab) {
                 // Favorites sits in the sort button by request: picking it filters the
                 // grid to favorites; picking a sort order returns to the full library.
-                val labels = arrayOf(getString(R.string.favorites_label)) + sortLabels
-                val checked = if (viewModel.favFilter.value) 0
-                    else options.indexOf(viewModel.sort.value) + 1
-                MaterialAlertDialogBuilder(requireContext())
+                val ctx = requireContext()
+                val dp = ctx.resources.displayMetrics.density
+                val box = android.widget.LinearLayout(ctx).apply {
+                    orientation = android.widget.LinearLayout.VERTICAL
+                    setPadding((24 * dp).toInt(), (8 * dp).toInt(), (24 * dp).toInt(), 0)
+                }
+                // Favorites is its own filter, combinable with any sort order below.
+                val favBox = com.google.android.material.checkbox.MaterialCheckBox(ctx).apply {
+                    text = getString(R.string.favorites_label)
+                    isChecked = viewModel.favFilter.value
+                    setOnCheckedChangeListener { _, on -> viewModel.favFilter.value = on }
+                }
+                box.addView(favBox)
+                val group = android.widget.RadioGroup(ctx)
+                val dialog = MaterialAlertDialogBuilder(ctx)
                     .setTitle(R.string.action_sort)
-                    .setSingleChoiceItems(labels, checked) { dialog, which ->
-                        if (which == 0) viewModel.favFilter.value = true
-                        else {
-                            viewModel.favFilter.value = false
-                            viewModel.sort.value = options[which - 1]
+                    .setView(box)
+                    .create()
+                sortLabels.forEachIndexed { i, label ->
+                    group.addView(com.google.android.material.radiobutton.MaterialRadioButton(ctx).apply {
+                        id = View.generateViewId()
+                        text = label
+                        isChecked = options[i] == viewModel.sort.value
+                        setOnClickListener {
+                            viewModel.sort.value = options[i]
+                            dialog.dismiss()
                         }
-                        dialog.dismiss()
-                    }
-                    .show()
+                    })
+                }
+                box.addView(group)
+                dialog.show()
             } else {
                 val checked = options.indexOf(viewModel.sort.value)
                 MaterialAlertDialogBuilder(requireContext())

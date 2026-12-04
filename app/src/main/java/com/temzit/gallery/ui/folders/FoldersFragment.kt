@@ -95,7 +95,10 @@ class FoldersFragment : Fragment(R.layout.fragment_folders), SearchToggle {
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch { viewModel.folders.collectLatest { list ->
-                    adapter.submitList(list)
+                    val pinnedNow = viewModel.pinnedIds.value
+                    val pinChanged = adapter.pinned != pinnedNow
+                    adapter.pinned = pinnedNow
+                    adapter.submitList(list) { if (pinChanged) adapter.notifyDataSetChanged() }
                     empty.visibility =
                         if (list.isEmpty() && PermissionHelper.hasPermission(requireContext()))
                             View.VISIBLE else View.GONE

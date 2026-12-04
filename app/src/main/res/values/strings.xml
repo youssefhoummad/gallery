@@ -113,4 +113,5 @@
     <string name="set_wallpaper">تعيين كخلفية</string>
     <string name="wallpaper_unsupported">لا يوجد تطبيق لتعيين الخلفية</string>
     <string name="action_more">المزيد</string>
+    <string name="folder_pinned_desc">مثبّت: %1$s</string>
 </resources>

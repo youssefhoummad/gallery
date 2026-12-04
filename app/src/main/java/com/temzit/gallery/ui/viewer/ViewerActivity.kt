@@ -194,18 +194,20 @@ class ViewerActivity : AppCompatActivity() {
         findViewById<ImageButton>(R.id.btn_share).setOnClickListener {
             currentItem()?.let { ShareHelper.share(this, listOf(it.uri)) }
         }
-        findViewById<ImageButton>(R.id.btn_info).setOnClickListener {
-            if (infoPanel.visibility == View.VISIBLE) closeInfoSheet() else openInfoSheet()
-        }
-        findViewById<ImageButton>(R.id.btn_fav).setOnClickListener {
-            val item = currentItem() ?: return@setOnClickListener
-            toggleFavorite(item)
-        }
         findViewById<ImageButton>(R.id.btn_more).setOnClickListener { anchor ->
+            val item = currentItem()
             val popup = android.widget.PopupMenu(this, anchor)
-            popup.menu.add(0, 1, 0, R.string.set_wallpaper)
+            if (item != null && item.id >= 0) {
+                popup.menu.add(0, MENU_FAV, 0, if (item.isFavorite) R.string.unfavorite else R.string.favorite)
+            }
+            popup.menu.add(0, MENU_INFO, 1, R.string.info)
+            popup.menu.add(0, MENU_WALLPAPER, 2, R.string.set_wallpaper)
             popup.setOnMenuItemClickListener {
-                if (it.itemId == 1) setWallpaper()
+                when (it.itemId) {
+                    MENU_FAV -> currentItem()?.let { cur -> toggleFavorite(cur) }
+                    MENU_INFO -> if (infoPanel.visibility == View.VISIBLE) closeInfoSheet() else openInfoSheet()
+                    MENU_WALLPAPER -> setWallpaper()
+                }
                 true
             }
             popup.show()
@@ -269,18 +271,6 @@ class ViewerActivity : AppCompatActivity() {
     private fun onFavChanged(pending: PendingFav) {
         viewModel.patchFavorite(current, pending.favorite)
         viewModel.notifyChanged()
-        updateFavButton(pending.item.copy(isFavorite = pending.favorite))
-    }
-
-    private fun updateFavButton(item: com.temzit.gallery.data.media.MediaItem?) {
-        val btn = findViewById<ImageButton>(R.id.btn_fav)
-        if (item == null || item.id < 0) {
-            btn.visibility = View.GONE
-            return
-        }
-        btn.visibility = View.VISIBLE
-        btn.setImageResource(if (item.isFavorite) R.drawable.ic_fav_filled else R.drawable.ic_fav_outline)
-        btn.contentDescription = getString(if (item.isFavorite) R.string.unfavorite else R.string.favorite)
     }
 
     private fun setWallpaper() {
@@ -309,7 +299,6 @@ class ViewerActivity : AppCompatActivity() {
                 formatDateTime(ids[current].dateTaken) else ""
             editBtn.visibility = View.GONE
         }
-        updateFavButton(item)
         lifecycleScope.launch {
             if (item == null && viewModel.state.value != null) {
                 viewModel.itemAt(current)
@@ -318,7 +307,6 @@ class ViewerActivity : AppCompatActivity() {
                     val titleD = findViewById<TextView>(R.id.title_date)
                     now?.let { titleD.text = formatDateTime(it.dateTaken) }
                     editBtn.visibility = if (now?.type == MediaType.IMAGE) View.VISIBLE else View.GONE
-                    updateFavButton(now)
                 }
             }
         }
@@ -865,6 +853,9 @@ class ViewerActivity : AppCompatActivity() {
 
     companion object {
         private const val FLING_VELOCITY = 900f
+        private const val MENU_FAV = 1
+        private const val MENU_INFO = 2
+        private const val MENU_WALLPAPER = 3
         private const val DISMISS_DISTANCE = 0.09f
         const val EXTRA_BUCKET_IDS = "bucket_ids"
         const val EXTRA_START_ID = "start_id"

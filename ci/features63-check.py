@@ -37,9 +37,9 @@ def close_search():
 def top(n):return int(re.findall(r'\d+',n.get('bounds'))[1])
 
 T=dict(skip='تخطي',photos='الصور',folders='المجلدات',videos='الفيديو',empty='لا توجد صور أو فيديوهات',
-       empty_videos='لا توجد فيديوهات',fav='المفضلة',newest='الأحدث أولاً',pin='تثبيت في الأعلى',hide='إخفاء',
+       empty_videos='لا توجد فيديوهات',fav='المفضلة',size='الحجم',newest='الأحدث أولاً',pin='تثبيت في الأعلى',hide='إخفاء',
        settings='الإعدادات',excluded='المجلدات المستثناة',show='إظهار',wallpaper='تعيين كخلفية',
-       fav_on='إزالة من المفضلة')
+       fav_on='إزالة من المفضلة',fav_add='إضافة إلى المفضلة',info='معلومات')
 
 shell('wm','density','160');shell('wm','size','393x851');time.sleep(2)
 shell('cmd','uimode','night','no')
@@ -78,12 +78,23 @@ ns=[n for n in ui() if n.get('resource-id')==PKG+':id/thumb']
 if not ns:fail('no grid tile to open')
 tap(ns[0]);time.sleep(2)
 shot('f63-viewer')
-tap_id('btn_fav');time.sleep(2)
+ns=[n for n in ui() if n.get('resource-id')==PKG+':id/btn_fav' or n.get('resource-id')==PKG+':id/btn_info']
+if ns:fail('heart/info icons still in the viewer top bar')
+tap_id('btn_more');time.sleep(1)
+shot('f63-menu-before')
+tap_text(T['fav_add']);time.sleep(2)
 ns=[n for n in ui() if (n.get('resource-id') or '').endswith(('permission_allow_button','button1')) or n.get('text') in ('Allow','السماح','السماح للتطبيق')]
 if ns:tap(ns[0]);time.sleep(2)
-ns=[n for n in ui() if n.get('resource-id')==PKG+':id/btn_fav']
-if not ns or ns[0].get('content-desc')!=T['fav_on']:fail('heart did not turn on')
+tap_id('btn_more');time.sleep(1)
+if not has_text(T['fav_on']):fail('menu does not show remove-from-favorites after faving')
 shot('f63-faved')
+shell('input','keyevent','4');time.sleep(1)
+
+tap_id('btn_more');time.sleep(1)
+tap_text(T['info']);time.sleep(1.5)
+if not [n for n in ui() if n.get('resource-id')==PKG+':id/edit_date' or n.get('resource-id')==PKG+':id/btn_edit_info']:fail('info sheet did not open from the menu')
+shot('f63-info-from-menu')
+shell('input','keyevent','4');time.sleep(1.5)
 
 # 3. Wallpaper from the viewer overflow: the destination must be a wallpaper
 # cropper, or (unsupported device) our fallback toast - never an unrelated app.
@@ -101,18 +112,30 @@ else:
     if not any(good in pkg for good in ('wallpaper','launcher','photos','theme','crop')):fail('wallpaper opened unexpected '+pkg)
     print('wallpaper cropper: '+pkg)
 shell('input','keyevent','4');time.sleep(1.5)
-ns=[n for n in ui() if n.get('resource-id')==PKG+':id/btn_fav']
+ns=[n for n in ui() if n.get('resource-id')==PKG+':id/btn_more']
 if ns:shell('input','keyevent','4');time.sleep(1.5)
 
 # Back on the grid: favorites filter via the sort button.
 close_search()
+def thumbs():return len([n for n in ui() if n.get('resource-id')==PKG+':id/thumb'])
+all_count=thumbs()
 tap_id('btn_sort');time.sleep(1)
 shot('f63-sort-dialog')
-tap_text(T['fav']);time.sleep(2.5)
-if has_text(T['empty']):fail('favorites filter shows nothing after heart')
+# Favorites is a checkbox that stays open next to the sort options.
+tap_text(T['fav']);time.sleep(1.5)
+if not has_text(T['size']):fail('sort dialog closed after ticking favorites (should stay open)')
+shot('f63-sort-dialog-fav')
+tap_text(T['size']);time.sleep(2.5)
+fav_count=thumbs()
+if fav_count==0:fail('favorites filter shows nothing after heart')
+if fav_count>=all_count:fail('favorites filter did not narrow the grid (%d of %d)'%(fav_count,all_count))
 shot('f63-favorites-view')
+# Reopen: favorites still ticked and the chosen sort is combined with it.
 tap_id('btn_sort');time.sleep(1)
+shot('f63-sort-dialog-combined')
+tap_text(T['fav']);time.sleep(1.5)
 tap_text(T['newest']);time.sleep(2.5)
+if thumbs()!=all_count:fail('unticking favorites did not restore the full grid')
 
 # 4. Exclusion also covers the Videos tab.
 tap_text(T['videos']);time.sleep(2.5)
@@ -140,5 +163,6 @@ tap_text(T['pin']);time.sleep(2)
 ns=[n for n in ui() if n.get('resource-id')==PKG+':id/name' and n.get('text')]
 pin=[n for n in ns if n.get('text')=='PinTest']
 if not pin or not all(top(pin[0])<=top(n) for n in ns):fail('pinned folder is not on top')
+if not [n for n in ui() if n.get('text')=='PinTest' and 'مثبّت' in (n.get('content-desc') or '')]:fail('pinned folder has no pin marker')
 shot('f63-pinned')
 print('PASS features63: folder search, favorites, wallpaper entry, videos exclusion, pin')

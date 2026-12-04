@@ -54,6 +54,8 @@ class FoldersViewModel @Inject constructor(
 
     fun setExcluded(folder: FolderInfo, excluded: Boolean) = exclusions.setExcluded(folder.bucketIds, excluded)
 
+    val pinnedIds: kotlinx.coroutines.flow.StateFlow<Set<Long>> = pinnedStore.pinned
+
     fun isPinned(folder: FolderInfo): Boolean = folder.bucketIds.any { pinnedStore.isPinned(it) }
 
     fun setPinned(folder: FolderInfo, pinned: Boolean) = pinnedStore.setPinned(folder.bucketIds, pinned)

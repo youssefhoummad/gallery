@@ -18,6 +18,9 @@ class FoldersAdapter(
 
     var gridMode = false
 
+    /** Bucket ids pinned to the top; those folders show a pin icon by the name. */
+    var pinned: Set<Long> = emptySet()
+
     inner class Holder(parent: ViewGroup, viewType: Int) : RecyclerView.ViewHolder(
         LayoutInflater.from(parent.context).inflate(
             if (viewType == 1) R.layout.item_folder_grid else R.layout.item_folder, parent, false
@@ -39,6 +42,11 @@ class FoldersAdapter(
         fun bind(folder: FolderInfo) {
             ThumbnailLoader.load(cover, folder.coverUri)
             name.text = folder.name
+            val isPinned = folder.bucketIds.any { it in pinned }
+            name.setCompoundDrawablesRelativeWithIntrinsicBounds(if (isPinned) R.drawable.ic_pin else 0, 0, 0, 0)
+            name.compoundDrawablePadding = (6 * itemView.resources.displayMetrics.density).toInt()
+            name.contentDescription = if (isPinned)
+                itemView.context.getString(R.string.folder_pinned_desc, folder.name) else null
             count.text = itemView.context.getString(R.string.items_count, folder.count)
             itemView.setOnClickListener { onClick(folder) }
             itemView.setOnLongClickListener { onLongClick(folder); true }
