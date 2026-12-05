@@ -18,6 +18,7 @@ import javax.inject.Inject
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 
 @HiltViewModel
 class PhotosViewModel @Inject constructor(
@@ -44,6 +45,19 @@ class PhotosViewModel @Inject constructor(
     val favFilter = MutableStateFlow(false)
 
     fun effectiveFavoritesOnly(): Boolean = favoritesOnly || favFilter.value
+
+    /** 0 = all (default), 1 = by month, 2 = by year. */
+    val groupMode = MutableStateFlow(0)
+    private val _groups = MutableStateFlow<List<com.temzit.gallery.data.media.GroupInfo>>(emptyList())
+    val groups: StateFlow<List<com.temzit.gallery.data.media.GroupInfo>> = _groups
+
+    fun loadGroups() {
+        val mode = groupMode.value
+        if (mode == 0) return
+        viewModelScope.launch {
+            try { _groups.value = repository.groups(mode == 2) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { }
+        }
+    }
 
     val query = MutableStateFlow("")
     val sort = MutableStateFlow(MediaSort.DATE_DESC)

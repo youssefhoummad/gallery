@@ -23,13 +23,42 @@ data class MediaItem(
 
 data class IdDate(val id: Long, val dateTaken: Long, val type: MediaType)
 
+/** One month or year card in the Photos tab: range [from, to) in epoch ms. month is -1 for a year. */
+data class GroupInfo(
+    val from: Long,
+    val to: Long,
+    val year: Int,
+    val month: Int,
+    val count: Int,
+    val coverUri: Uri?
+)
+
+/** Smart collections shown in the Folders tab and opened as a filtered grid. */
+object Scope {
+    const val SEP = '\u0001'
+    const val FAV = "fav"
+    const val SCREENS = "screens"
+    const val SELFIES = "selfies"
+    const val PEOPLE = "people"
+    fun range(from: Long, to: Long) = "range:$from:$to"
+    fun wrap(scope: String?, query: String?): String? =
+        if (scope == null) query else scope + SEP + (query ?: "")
+    fun split(raw: String?): Pair<String?, String?> {
+        if (raw == null) return null to null
+        val i = raw.indexOf(SEP)
+        if (i < 0) return null to raw
+        return raw.substring(0, i) to raw.substring(i + 1).ifBlank { null }
+    }
+}
+
 data class FolderInfo(
     val bucketId: Long,
     val name: String,
     val count: Int,
     val coverUri: Uri?,
     val coverIsVideo: Boolean,
-    val bucketIds: List<Long> = listOf(bucketId)
+    val bucketIds: List<Long> = listOf(bucketId),
+    val scope: String? = null
 )
 
 sealed class MediaListItem {

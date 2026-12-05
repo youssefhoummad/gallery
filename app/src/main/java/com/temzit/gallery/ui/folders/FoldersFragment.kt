@@ -51,11 +51,21 @@ class FoldersFragment : Fragment(R.layout.fragment_folders), SearchToggle {
         adapter = FoldersAdapter(
             onClick = { folder ->
                 startActivity(Intent(requireContext(), FolderActivity::class.java).apply {
-                    putExtra(FolderActivity.EXTRA_BUCKET_IDS, folder.bucketIds.toLongArray())
-                    putExtra(FolderActivity.EXTRA_NAME, folder.name)
+                    if (folder.scope != null) {
+                        putExtra(FolderActivity.EXTRA_SCOPE, folder.scope)
+                        putExtra(FolderActivity.EXTRA_NAME, getString(when (folder.scope) {
+                            com.temzit.gallery.data.media.Scope.FAV -> R.string.col_favorites
+                            com.temzit.gallery.data.media.Scope.SCREENS -> R.string.col_screenshots
+                            com.temzit.gallery.data.media.Scope.SELFIES -> R.string.col_selfies
+                            else -> R.string.col_people
+                        }))
+                    } else {
+                        putExtra(FolderActivity.EXTRA_BUCKET_IDS, folder.bucketIds.toLongArray())
+                        putExtra(FolderActivity.EXTRA_NAME, folder.name)
+                    }
                 })
             },
-            onLongClick = { folder -> confirmExclude(folder) }
+            onLongClick = { folder -> if (folder.scope == null) confirmExclude(folder) }
         )
         adapter.gridMode = gridMode
         applyLayoutManager(recycler)

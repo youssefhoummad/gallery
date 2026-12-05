@@ -41,12 +41,20 @@ class FoldersAdapter(
 
         fun bind(folder: FolderInfo) {
             ThumbnailLoader.load(cover, folder.coverUri)
-            name.text = folder.name
+            val ctx = itemView.context
+            name.text = when (folder.scope) {
+                com.temzit.gallery.data.media.Scope.FAV -> ctx.getString(R.string.col_favorites)
+                com.temzit.gallery.data.media.Scope.SCREENS -> ctx.getString(R.string.col_screenshots)
+                com.temzit.gallery.data.media.Scope.SELFIES -> ctx.getString(R.string.col_selfies)
+                com.temzit.gallery.data.media.Scope.PEOPLE -> ctx.getString(R.string.col_people)
+                else -> folder.name
+            }
             val isPinned = folder.bucketIds.any { it in pinned }
             name.setCompoundDrawablesRelativeWithIntrinsicBounds(if (isPinned) R.drawable.ic_pin else 0, 0, 0, 0)
             name.compoundDrawablePadding = (6 * itemView.resources.displayMetrics.density).toInt()
             name.contentDescription = if (isPinned)
                 itemView.context.getString(R.string.folder_pinned_desc, folder.name) else null
+            if (folder.scope != null) name.setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, 0, 0)
             count.text = itemView.context.getString(R.string.items_count, folder.count)
             itemView.setOnClickListener { onClick(folder) }
             itemView.setOnLongClickListener { onLongClick(folder); true }
@@ -60,7 +68,7 @@ class FoldersAdapter(
 
     companion object {
         val DIFF = object : DiffUtil.ItemCallback<FolderInfo>() {
-            override fun areItemsTheSame(a: FolderInfo, b: FolderInfo) = a.bucketId == b.bucketId
+            override fun areItemsTheSame(a: FolderInfo, b: FolderInfo) = a.bucketId == b.bucketId && a.scope == b.scope
             override fun areContentsTheSame(a: FolderInfo, b: FolderInfo) = a == b
         }
     }

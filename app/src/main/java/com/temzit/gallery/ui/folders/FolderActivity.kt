@@ -67,6 +67,7 @@ class FolderActivity : AppCompatActivity() {
             ?: intent.getLongExtra(EXTRA_BUCKET_ID, Long.MIN_VALUE)
                 .takeIf { it != Long.MIN_VALUE }?.let { listOf(it) }
         viewModel.bucketIds = bucketIds
+        viewModel.scope = intent.getStringExtra(EXTRA_SCOPE)
 
         // Keep the floating search bar above the keyboard.
         val folderRoot = (findViewById<android.view.ViewGroup>(android.R.id.content)).getChildAt(0)
@@ -86,7 +87,8 @@ class FolderActivity : AppCompatActivity() {
                 if (viewModel.selection.value.isNotEmpty()) viewModel.toggleSelect(item)
                 else ViewerActivity.start(
                     this, false, bucketIds, item.id,
-                    viewModel.query.value, viewModel.sort.value
+                    com.temzit.gallery.data.media.Scope.wrap(viewModel.scope, viewModel.query.value), viewModel.sort.value,
+                    com.temzit.gallery.data.media.MediaFilter.ALL, viewModel.scope != null
                 )
             },
             onLongClick = { dragSelecting = true; viewModel.toggleSelect(it) }
@@ -256,5 +258,6 @@ class FolderActivity : AppCompatActivity() {
         const val EXTRA_BUCKET_ID = "bucket_id"
         const val EXTRA_BUCKET_IDS = "bucket_ids"
         const val EXTRA_NAME = "name"
+        const val EXTRA_SCOPE = "scope"
     }
 }

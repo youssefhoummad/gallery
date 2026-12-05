@@ -25,12 +25,13 @@ class FolderViewModel @Inject constructor(
 ) : ViewModel() {
 
     var bucketIds: List<Long>? = null
+    var scope: String? = null
 
     val query = MutableStateFlow("")
     val sort = MutableStateFlow(MediaSort.DATE_DESC)
 
     val pager: Flow<PagingData<MediaListItem>> by lazy {
-        mediaListPager(getMedia, bucketIds, query, sort, deletedIds, false, MediaFilter.ALL, viewModelScope)
+        mediaListPager(getMedia, bucketIds, query, sort, deletedIds, false, MediaFilter.ALL, viewModelScope, scope != null, null, scope)
     }
 
     private val deletedIds = MutableStateFlow<Set<Long>>(emptySet())

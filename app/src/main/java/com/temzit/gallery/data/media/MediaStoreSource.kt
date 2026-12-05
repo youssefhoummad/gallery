@@ -33,12 +33,28 @@ class MediaStoreSource @Inject constructor(
     /** Lightweight id+date+type snapshot of the library, in the requested order. */
     suspend fun querySnapshot(
         bucketIds: List<Long>? = null,
-        query: String? = null,
+        rawQuery: String? = null,
         sort: MediaSort = MediaSort.DATE_DESC,
-        favoritesOnly: Boolean = false,
-        mediaFilter: MediaFilter = MediaFilter.ALL,
+        favoritesOnly0: Boolean = false,
+        mediaFilter0: MediaFilter = MediaFilter.ALL,
         excludeBuckets: Set<Long> = emptySet()
     ): List<IdDate> = withContext(Dispatchers.IO) {
+        val (scope, query) = Scope.split(rawQuery)
+        var favoritesOnly = favoritesOnly0 || scope == Scope.FAV
+        var mediaFilter = mediaFilter0
+        var scopeFrom = 0L; var scopeTo = Long.MAX_VALUE
+        var useRange = false
+        when {
+            scope == Scope.SCREENS || scope == Scope.SELFIES || scope == Scope.PEOPLE -> mediaFilter = MediaFilter.IMAGES
+            scope != null && scope.startsWith("range:") -> {
+                mediaFilter = MediaFilter.IMAGES
+                val p = scope.split(':'); scopeFrom = p[1].toLong(); scopeTo = p[2].toLong(); useRange = true
+            }
+        }
+        val faceStore = if ((scope == Scope.PEOPLE || scope == Scope.SELFIES) && com.temzit.gallery.faces.FaceFeature.ENABLED)
+            try { com.temzit.gallery.faces.FaceScanner.store(context) } catch (_: Throwable) { null } else null
+        val peopleIds: Set<Long>? = if (scope == Scope.PEOPLE) (try { faceStore?.peopleMediaIds() } catch (_: Throwable) { null } ?: emptySet()) else null
+        val singleFaceIds: Set<Long> = if (scope == Scope.SELFIES) (try { faceStore?.singleFaceMediaIds() } catch (_: Throwable) { null } ?: emptySet()) else emptySet()
         if (favoritesOnly && Build.VERSION.SDK_INT < 29) return@withContext emptyList()
         val projection = arrayOf(
             MediaStore.Files.FileColumns._ID,
@@ -46,7 +62,10 @@ class MediaStoreSource @Inject constructor(
             MediaStore.Files.FileColumns.DATE_ADDED,
             MediaStore.Files.FileColumns.MEDIA_TYPE,
             MediaStore.Files.FileColumns.DISPLAY_NAME,
-            MediaStore.Files.FileColumns.SIZE
+            MediaStore.Files.FileColumns.SIZE,
+            MediaStore.Files.FileColumns.BUCKET_DISPLAY_NAME,
+            MediaStore.Files.FileColumns.WIDTH,
+            MediaStore.Files.FileColumns.HEIGHT
         )
         val dateRanges = if (query.isNullOrBlank()) null else DateQuery.parse(query)
         // People: a name typed in search also finds that person's photos.
@@ -74,6 +93,9 @@ class MediaStoreSource @Inject constructor(
         }
         if (favoritesOnly) {
             selection += " AND is_favorite = 1"
+        }
+        if (scope == Scope.SCREENS) {
+            selection += " AND (${MediaStore.Files.FileColumns.DISPLAY_NAME} LIKE 'Screenshot%' OR ${MediaStore.Files.FileColumns.BUCKET_DISPLAY_NAME} LIKE '%creenshot%')"
         }
         if (!query.isNullOrBlank()) {
             if (dateRanges == null) {
@@ -104,6 +126,17 @@ class MediaStoreSource @Inject constructor(
                 if (taken <= 0L) taken = c.getLong(daIx) * 1000L
                 val type = if (c.getInt(mtIx) == MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO)
                     MediaType.VIDEO else MediaType.IMAGE
+                if (useRange && (taken < scopeFrom || taken >= scopeTo)) continue
+                if (peopleIds != null && c.getLong(idIx) !in peopleIds) continue
+                if (scope == Scope.SELFIES) {
+                    val nm = c.getString(c.getColumnIndexOrThrow(MediaStore.Files.FileColumns.DISPLAY_NAME)) ?: ""
+                    val bk = c.getString(c.getColumnIndexOrThrow(MediaStore.Files.FileColumns.BUCKET_DISPLAY_NAME)) ?: ""
+                    val named = nm.contains("selfie", true) || bk.contains("selfie", true) || nm.contains("سيلفي") || bk.contains("سيلفي")
+                    val w = c.getInt(c.getColumnIndexOrThrow(MediaStore.Files.FileColumns.WIDTH))
+                    val h = c.getInt(c.getColumnIndexOrThrow(MediaStore.Files.FileColumns.HEIGHT))
+                    val portraitCam = bk.equals("Camera", true) && h > w && c.getLong(idIx) in singleFaceIds
+                    if (!named && !portraitCam) continue
+                }
                 if (dateRanges != null) {
                     val nm = c.getString(c.getColumnIndexOrThrow(MediaStore.Files.FileColumns.DISPLAY_NAME)) ?: ""
                     val inRange = dateRanges.any { taken >= it.from && taken < it.to }
@@ -119,6 +152,41 @@ class MediaStoreSource @Inject constructor(
             else -> {}
         }
         out
+    }
+
+    /** Smart collections for the Folders tab: count and a cover for each. */
+    suspend fun queryCollections(excludeBuckets: Set<Long>): List<FolderInfo> = withContext(Dispatchers.IO) {
+        listOf(Scope.SELFIES to -102L, Scope.PEOPLE to -103L, Scope.SCREENS to -104L, Scope.FAV to -101L).map { (s, id) ->
+            val snap = try { querySnapshot(null, Scope.wrap(s, null), MediaSort.DATE_DESC, false, MediaFilter.ALL, excludeBuckets) } catch (_: Exception) { emptyList() }
+            FolderInfo(
+                bucketId = id, name = s, count = snap.size,
+                coverUri = snap.firstOrNull()?.let { itemUri(it.id, it.type) },
+                coverIsVideo = false, bucketIds = emptyList(), scope = s
+            )
+        }
+    }
+
+    /** Photos grouped by month or year, newest first; the cover is a favorite of the group, else a random photo. */
+    suspend fun queryGroups(byYear: Boolean, excludeBuckets: Set<Long>): List<GroupInfo> = withContext(Dispatchers.IO) {
+        val all = querySnapshot(null, null, MediaSort.DATE_DESC, false, MediaFilter.IMAGES, excludeBuckets)
+        val favs: Set<Long> = try {
+            querySnapshot(null, null, MediaSort.DATE_DESC, true, MediaFilter.IMAGES, excludeBuckets).map { it.id }.toHashSet()
+        } catch (_: Exception) { emptySet() }
+        val cal = java.util.Calendar.getInstance()
+        val groups = LinkedHashMap<Int, MutableList<IdDate>>()
+        for (e in all) {
+            cal.timeInMillis = e.dateTaken
+            val key = cal.get(java.util.Calendar.YEAR) * 100 + (if (byYear) 0 else cal.get(java.util.Calendar.MONTH) + 1)
+            groups.getOrPut(key) { ArrayList() }.add(e)
+        }
+        groups.map { (key, list) ->
+            val year = key / 100; val month = if (byYear) -1 else key % 100
+            cal.clear(); cal.set(year, if (byYear) 0 else month - 1, 1, 0, 0, 0)
+            val from = cal.timeInMillis
+            if (byYear) cal.add(java.util.Calendar.YEAR, 1) else cal.add(java.util.Calendar.MONTH, 1)
+            val cover = list.firstOrNull { it.id in favs } ?: list[java.util.Random(key.toLong()).nextInt(list.size)]
+            GroupInfo(from, cal.timeInMillis, year, month, list.size, itemUri(cover.id, cover.type))
+        }
     }
 
     /** Full rows for a page of ids, preserving the given order. */

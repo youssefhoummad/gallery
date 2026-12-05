@@ -65,6 +65,10 @@ class MediaRepository @Inject constructor(
         }
     }
 
+    suspend fun collections(): List<FolderInfo> = store.queryCollections(exclusions.excluded.value)
+
+    suspend fun groups(byYear: Boolean) = store.queryGroups(byYear, exclusions.excluded.value)
+
     suspend fun refreshFolders() {
         val fresh = store.queryFolders()
         folderDao.clear()

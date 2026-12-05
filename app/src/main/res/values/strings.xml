@@ -109,6 +109,14 @@
     <string name="folder_unpin_action">إزالة التثبيت</string>
     <string name="favorite">إضافة إلى المفضلة</string>
     <string name="unfavorite">إزالة من المفضلة</string>
+    <string name="action_group">تجميع</string>
+    <string name="group_all">الكل</string>
+    <string name="group_month">حسب الشهر</string>
+    <string name="group_year">حسب السنة</string>
+    <string name="col_selfies">سيلفي</string>
+    <string name="col_people">أشخاص</string>
+    <string name="col_screenshots">لقطات شاشة</string>
+    <string name="col_favorites">المفضلة</string>
     <string name="favorites_label">المفضلة فقط</string>
     <string name="set_wallpaper">تعيين كخلفية</string>
     <string name="wallpaper_unsupported">لا يوجد تطبيق لتعيين الخلفية</string>

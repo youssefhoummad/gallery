@@ -182,6 +182,43 @@ class PhotosFragment : Fragment(R.layout.fragment_photos), SearchToggle {
                     .show()
             }
         }
+        // Group by month / year: horizontal cards instead of the grid; "all" is the default.
+        val groupRecycler = view.findViewById<RecyclerView>(R.id.group_recycler)
+        val groupAdapter = GroupAdapter { g, label ->
+            startActivity(android.content.Intent(requireContext(), com.temzit.gallery.ui.folders.FolderActivity::class.java).apply {
+                putExtra(com.temzit.gallery.ui.folders.FolderActivity.EXTRA_SCOPE, com.temzit.gallery.data.media.Scope.range(g.from, g.to))
+                putExtra(com.temzit.gallery.ui.folders.FolderActivity.EXTRA_NAME, label)
+            })
+        }
+        groupRecycler.layoutManager = androidx.recyclerview.widget.LinearLayoutManager(requireContext())
+        groupRecycler.adapter = groupAdapter
+        val btnGroup = view.findViewById<ImageButton>(R.id.btn_group)
+        btnGroup.visibility = if (viewModel.isPhotosTab) View.VISIBLE else View.GONE
+        fun applyGroupMode() {
+            val grouped = viewModel.isPhotosTab && viewModel.groupMode.value != 0 && viewModel.query.value.isBlank()
+            recycler.visibility = if (grouped) View.GONE else View.VISIBLE
+            groupRecycler.visibility = if (grouped) View.VISIBLE else View.GONE
+            view.findViewById<View>(R.id.btn_sort).visibility = if (grouped) View.GONE else View.VISIBLE
+            view.findViewById<View>(R.id.btn_view).visibility = if (grouped) View.GONE else View.VISIBLE
+            if (grouped) viewModel.loadGroups()
+        }
+        btnGroup.setOnClickListener {
+            val labels = arrayOf(getString(R.string.group_all), getString(R.string.group_month), getString(R.string.group_year))
+            MaterialAlertDialogBuilder(requireContext())
+                .setTitle(R.string.action_group)
+                .setSingleChoiceItems(labels, viewModel.groupMode.value) { dialog, which ->
+                    viewModel.groupMode.value = which
+                    dialog.dismiss()
+                }
+                .show()
+        }
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                launch { viewModel.groupMode.collect { applyGroupMode() } }
+                launch { viewModel.query.collect { applyGroupMode() } }
+                launch { viewModel.groups.collect { groupAdapter.submitList(it) } }
+            }
+        }
         view.findViewById<ImageButton>(R.id.btn_view).setOnClickListener {
             tileDp = when (tileDp) { 120 -> 90; 90 -> 180; else -> 120 }
             val next = com.temzit.gallery.ui.common.AdaptiveGrid.columns(recycler.width / resources.displayMetrics.density, tileDp)
@@ -269,6 +306,7 @@ class PhotosFragment : Fragment(R.layout.fragment_photos), SearchToggle {
     override fun onResume() {
         super.onResume()
         if (::adapter.isInitialized) adapter.refresh()
+        if (viewModel.groupMode.value != 0) viewModel.loadGroups()
     }
 
     private fun refreshGate(listEmpty: Boolean = false, error: Throwable? = null) {

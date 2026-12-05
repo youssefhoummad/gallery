@@ -177,6 +177,24 @@ class FaceStore(context: Context) : SQLiteOpenHelper(context.applicationContext,
         return out
     }
 
+    /** Photos that show a person who appears in at least two photos. */
+    fun peopleMediaIds(): Set<Long> {
+        val out = HashSet<Long>()
+        readableDatabase.rawQuery(
+            "SELECT DISTINCT media_id FROM faces WHERE person_id IN " +
+                "(SELECT person_id FROM faces GROUP BY person_id HAVING COUNT(DISTINCT media_id) >= 2)", null
+        ).use { while (it.moveToNext()) out.add(it.getLong(0)) }
+        return out
+    }
+
+    /** Photos with exactly one detected face. */
+    fun singleFaceMediaIds(): Set<Long> {
+        val out = HashSet<Long>()
+        readableDatabase.rawQuery("SELECT media_id FROM faces GROUP BY media_id HAVING COUNT(*) = 1", null)
+            .use { while (it.moveToNext()) out.add(it.getLong(0)) }
+        return out
+    }
+
     fun faceCount(): Int = readableDatabase.rawQuery("SELECT COUNT(*) FROM faces", null).use { if (it.moveToFirst()) it.getInt(0) else 0 }
 
     /** Forget photos that no longer exist in MediaStore. */

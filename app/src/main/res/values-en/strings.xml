@@ -109,6 +109,14 @@
     <string name="folder_unpin_action">Unpin</string>
     <string name="favorite">Add to favorites</string>
     <string name="unfavorite">Remove from favorites</string>
+    <string name="action_group">Group</string>
+    <string name="group_all">All</string>
+    <string name="group_month">By month</string>
+    <string name="group_year">By year</string>
+    <string name="col_selfies">Selfies</string>
+    <string name="col_people">People</string>
+    <string name="col_screenshots">Screenshots</string>
+    <string name="col_favorites">Favorites</string>
     <string name="favorites_label">Favorites only</string>
     <string name="set_wallpaper">Set as wallpaper</string>
     <string name="wallpaper_unsupported">No app can set the wallpaper</string>
