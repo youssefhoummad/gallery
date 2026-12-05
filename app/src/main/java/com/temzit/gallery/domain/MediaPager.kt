@@ -39,14 +39,14 @@ fun mediaListPager(
     scope: CoroutineScope,
     applyExclusions: Boolean = false,
     favFilter: MutableStateFlow<Boolean>? = null,
-    scope: String? = null
+    scopeKey: String? = null
 ): Flow<PagingData<MediaListItem>> =
     combine(query, sort, deletedIds, favFilter ?: MutableStateFlow(false)) { q, s, d, f ->
         PagerInput(q.trim(), s, d, f)
     }
         .debounce(250)
         .flatMapLatest { (q, s, d, favOnly) ->
-            getMedia(bucketIds, com.temzit.gallery.data.media.Scope.wrap(scope, q.ifBlank { null }), s, favoritesOnly || favOnly, mediaFilter, applyExclusions)
+            getMedia(bucketIds, com.temzit.gallery.data.media.Scope.wrap(scopeKey, q.ifBlank { null }), s, favoritesOnly || favOnly, mediaFilter, applyExclusions)
                 .map { paging -> paging.filter { it.id !in d } }
                 .map { paging -> paging.map { MediaListItem.Entry(it) as MediaListItem } }
                 .map { paging ->
