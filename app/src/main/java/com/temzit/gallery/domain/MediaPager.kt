@@ -39,7 +39,9 @@ fun mediaListPager(
     scope: CoroutineScope,
     applyExclusions: Boolean = false,
     favFilter: MutableStateFlow<Boolean>? = null,
-    scopeKey: String? = null
+    scopeKey: String? = null,
+    personOf: Map<Long, Long>? = null,
+    personInfo: Map<Long, Pair<String?, ByteArray?>>? = null
 ): Flow<PagingData<MediaListItem>> =
     combine(query, sort, deletedIds, favFilter ?: MutableStateFlow(false)) { q, s, d, f ->
         PagerInput(q.trim(), s, d, f)
@@ -50,7 +52,18 @@ fun mediaListPager(
                 .map { paging -> paging.filter { it.id !in d } }
                 .map { paging -> paging.map { MediaListItem.Entry(it) as MediaListItem } }
                 .map { paging ->
-                    if (s == MediaSort.NAME || s == MediaSort.SIZE) paging
+                    if (scopeKey == com.temzit.gallery.data.media.Scope.PEOPLE && personOf != null) {
+                        // The people collection lists photos grouped by person, each with a header.
+                        paging.insertSeparators { before, after ->
+                            val afterItem = (after as? MediaListItem.Entry)?.item ?: return@insertSeparators null
+                            val ap = personOf[afterItem.id] ?: return@insertSeparators null
+                            val bp = (before as? MediaListItem.Entry)?.item?.let { personOf[it.id] }
+                            if (bp == ap) null else {
+                                val info = personInfo?.get(ap)
+                                MediaListItem.PersonHeader(ap, info?.first, info?.second)
+                            }
+                        }
+                    } else if (s == MediaSort.NAME || s == MediaSort.SIZE) paging
                     else paging.insertSeparators { before, after ->
                         val beforeDay = (before as? MediaListItem.Entry)?.item?.dateTaken?.let(::dayStart)
                         val afterItem = (after as? MediaListItem.Entry)?.item

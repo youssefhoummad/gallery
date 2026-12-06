@@ -14,9 +14,12 @@ import com.temzit.gallery.domain.GetMediaUseCase
 import com.temzit.gallery.domain.mediaListPager
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flatMapLatest
 
+@OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class FolderViewModel @Inject constructor(
     getMedia: GetMediaUseCase,
@@ -31,7 +34,11 @@ class FolderViewModel @Inject constructor(
     val sort = MutableStateFlow(MediaSort.DATE_DESC)
 
     val pager: Flow<PagingData<MediaListItem>> by lazy {
-        mediaListPager(getMedia, bucketIds, query, sort, deletedIds, false, MediaFilter.ALL, viewModelScope, scope != null, null, scope)
+        kotlinx.coroutines.flow.flow {
+            emit(if (scope == com.temzit.gallery.data.media.Scope.PEOPLE) repository.personGrouping() else null)
+        }.flatMapLatest { g ->
+            mediaListPager(getMedia, bucketIds, query, sort, deletedIds, false, MediaFilter.ALL, viewModelScope, scope != null, null, scope, g?.first, g?.second)
+        }
     }
 
     private val deletedIds = MutableStateFlow<Set<Long>>(emptySet())

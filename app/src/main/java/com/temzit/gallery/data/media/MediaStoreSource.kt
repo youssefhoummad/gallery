@@ -141,6 +141,16 @@ class MediaStoreSource @Inject constructor(
             val front = FrontCameraDetector(context).frontIds(out.map { it.id })
             out.retainAll { it.id in front }
         }
+        if (scope == Scope.PEOPLE && peopleIds != null) {
+            // Person-grouped order: the largest group first, its photos newest first.
+            try {
+                val st = com.temzit.gallery.faces.FaceScanner.store(context)
+                val ranks = HashMap<Long, Int>()
+                st.people().forEachIndexed { i, p -> ranks[p.id] = i }
+                val owner = st.mediaPersonBest()
+                out.sortWith(compareBy({ ranks[owner[it.id]] ?: Int.MAX_VALUE }, { -it.dateTaken }, { -it.id }))
+            } catch (_: Throwable) { }
+        }
         // Items without DATE_TAKEN sort last in SQL; re-sort with the date-added fallback.
         when (sort) {
             MediaSort.DATE_DESC -> out.sortWith(compareByDescending<IdDate> { it.dateTaken }.thenByDescending { it.id })
@@ -183,6 +193,12 @@ class MediaStoreSource @Inject constructor(
             val cover = list.firstOrNull { it.id in favs } ?: list[java.util.Random(key.toLong()).nextInt(list.size)]
             GroupInfo(from, cal.timeInMillis, year, month, list.size, itemUri(cover.id, cover.type))
         }
+    }
+
+    /** Person id per photo plus each person's name and face thumbnail, for the people collection. */
+    fun personGrouping(): Pair<Map<Long, Long>, Map<Long, Pair<String?, ByteArray?>>> {
+        val st = com.temzit.gallery.faces.FaceScanner.store(context)
+        return st.mediaPersonBest() to st.people().associate { it.id to (it.name to it.thumb) }
     }
 
     /** Full rows for a page of ids, preserving the given order. */

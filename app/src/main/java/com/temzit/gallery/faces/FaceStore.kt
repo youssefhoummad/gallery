@@ -187,6 +187,14 @@ class FaceStore(context: Context) : SQLiteOpenHelper(context.applicationContext,
         return out
     }
 
+    /** For each photo, the person of its best-scoring face. */
+    fun mediaPersonBest(): Map<Long, Long> {
+        val out = HashMap<Long, Long>()
+        readableDatabase.rawQuery("SELECT media_id, person_id, MAX(score) FROM faces GROUP BY media_id", null)
+            .use { while (it.moveToNext()) out[it.getLong(0)] = it.getLong(1) }
+        return out
+    }
+
     /** Photos with exactly one detected face. */
     fun singleFaceMediaIds(): Set<Long> {
         val out = HashSet<Long>()

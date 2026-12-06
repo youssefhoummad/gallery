@@ -47,6 +47,7 @@ class PhotosAdapter(
 
     override fun getItemViewType(position: Int): Int = when (getItem(position)) {
         is MediaListItem.Header -> TYPE_HEADER
+        is MediaListItem.PersonHeader -> TYPE_PERSON_HEADER
         else -> TYPE_MEDIA
     }
 
@@ -54,6 +55,9 @@ class PhotosAdapter(
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
         val inf = LayoutInflater.from(parent.context)
+        if (viewType == TYPE_PERSON_HEADER) {
+            return PersonHeaderHolder(inf.inflate(R.layout.item_person_header, parent, false))
+        }
         return if (viewType == TYPE_HEADER) {
             HeaderHolder(inf.inflate(R.layout.item_date_header, parent, false))
         } else {
@@ -69,6 +73,7 @@ class PhotosAdapter(
     override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
         when (val item = getItem(position)) {
             is MediaListItem.Header -> (holder as HeaderHolder).bind(item)
+            is MediaListItem.PersonHeader -> (holder as PersonHeaderHolder).bind(item)
             is MediaListItem.Entry -> {
                 // Cell height depends on the current span count; re-apply on
                 // every bind so recycled cells never keep a stale height after
@@ -95,6 +100,20 @@ class PhotosAdapter(
             return
         }
         super.onBindViewHolder(holder, position, payloads)
+    }
+
+    inner class PersonHeaderHolder(view: View) : RecyclerView.ViewHolder(view) {
+        private val face: ImageView = view.findViewById(R.id.person_face)
+        private val name: TextView = view.findViewById(R.id.person_name)
+
+        fun bind(header: MediaListItem.PersonHeader) {
+            name.text = header.name ?: itemView.context.getString(R.string.people_unnamed)
+            if (header.thumb != null) {
+                face.setImageBitmap(android.graphics.BitmapFactory.decodeByteArray(header.thumb, 0, header.thumb.size))
+            } else {
+                face.setImageDrawable(null)
+            }
+        }
     }
 
     inner class HeaderHolder(view: View) : RecyclerView.ViewHolder(view) {
@@ -132,12 +151,14 @@ class PhotosAdapter(
     companion object {
         const val SPAN_COUNT = 3
         const val TYPE_HEADER = 0
+            const val TYPE_PERSON_HEADER = 2
         const val TYPE_MEDIA = 1
         const val PAYLOAD_SELECTION = "selection"
 
         val DIFF = object : DiffUtil.ItemCallback<MediaListItem>() {
             override fun areItemsTheSame(a: MediaListItem, b: MediaListItem): Boolean = when {
                 a is MediaListItem.Header && b is MediaListItem.Header -> a.dayStart == b.dayStart
+                a is MediaListItem.PersonHeader && b is MediaListItem.PersonHeader -> a.personId == b.personId
                 a is MediaListItem.Entry && b is MediaListItem.Entry -> a.item.id == b.item.id
                 else -> false
             }

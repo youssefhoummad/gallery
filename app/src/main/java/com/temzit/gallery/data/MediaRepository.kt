@@ -31,6 +31,12 @@ class MediaRepository @Inject constructor(
     private val mediaChanges = MutableSharedFlow<Unit>(extraBufferCapacity = 8)
     val changes: Flow<Unit> = merge(mediaChanges, exclusions.excluded.map { Unit })
 
+    /** Person grouping for the people collection (photo -> person, person -> name and thumbnail). */
+    suspend fun personGrouping(): Pair<Map<Long, Long>, Map<Long, Pair<String?, ByteArray?>>> =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            try { store.personGrouping() } catch (_: Exception) { emptyMap<Long, Long>() to emptyMap() }
+        }
+
     fun notifyChanged() {
         mediaChanges.tryEmit(Unit)
     }

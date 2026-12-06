@@ -63,5 +63,6 @@ data class FolderInfo(
 
 sealed class MediaListItem {
     data class Header(val dayStart: Long, val label: String) : MediaListItem()
+    data class PersonHeader(val personId: Long, val name: String?, val thumb: ByteArray?) : MediaListItem()
     data class Entry(val item: MediaItem) : MediaListItem()
 }

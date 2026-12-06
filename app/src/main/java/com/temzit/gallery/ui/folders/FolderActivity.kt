@@ -97,7 +97,8 @@ class FolderActivity : AppCompatActivity() {
         val grid = GridLayoutManager(this, PhotosAdapter.SPAN_COUNT)
         grid.spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
             override fun getSpanSize(position: Int): Int =
-                if (adapter.getItemViewType(position) == PhotosAdapter.TYPE_HEADER)
+                val t = adapter.getItemViewType(position)
+                if (t == PhotosAdapter.TYPE_HEADER || t == PhotosAdapter.TYPE_PERSON_HEADER)
                     grid.spanCount else 1
         }
         recycler.layoutManager = grid

@@ -123,6 +123,16 @@ shell('am','force-stop',PKG);launch();tap_id('btn_more');tap_text(t['menu']);tim
 g4=groups();assert len(g4)==len(g3),('corrections lost after restart',g3,g4)
 shot('manage-persisted')
 print('PASS people corrections')
+# ---- people collection in the Folders tab: photos grouped per person ----
+launch();tap_text('المجلدات');time.sleep(3)
+tap_text('أشخاص');time.sleep(4);shot('f69-people-grouped')
+ns=ui()
+assert any(n.get('text')=='Anna' for n in ns),'named person header missing in people collection'
+assert any(n.get('resource-id')==PKG+':id/person_name' for n in ns),'no person headers in people collection'
+names=[n.get('text') for n in ns if n.get('resource-id')==PKG+':id/person_name']
+assert any(x=='بدون اسم' for x in names),('unnamed person header missing',names)
+print('PASS people collection grouped',names)
+
 
 # ---- search bar must sit above the keyboard (main screen and inside a folder) ----
 def bounds(n):return list(map(int,re.findall(r'\d+',n.get('bounds'))))
