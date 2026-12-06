@@ -230,9 +230,14 @@ class FolderActivity : AppCompatActivity() {
                 }
                 launch {
                     adapter.loadStateFlow.collectLatest { states ->
-                        val empty = states.refresh is LoadState.NotLoading && adapter.itemCount == 0
+                        val err = states.refresh as? LoadState.Error
+                        val empty = (states.refresh is LoadState.NotLoading && adapter.itemCount == 0) || err != null
                         findViewById<View>(R.id.empty_view).visibility =
                             if (empty) View.VISIBLE else View.GONE
+                        findViewById<TextView>(R.id.empty_text).text =
+                            if (err != null) getString(R.string.empty_error,
+                                err.error.javaClass.simpleName + ": " + (err.error.message ?: ""))
+                            else getString(R.string.empty_photos)
                     }
                 }
             }

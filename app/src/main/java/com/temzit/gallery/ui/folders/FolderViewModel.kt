@@ -37,7 +37,7 @@ class FolderViewModel @Inject constructor(
         kotlinx.coroutines.flow.flow {
             emit(if (scope == com.temzit.gallery.data.media.Scope.PEOPLE) repository.personGrouping() else null)
         }.flatMapLatest { g ->
-            mediaListPager(getMedia, bucketIds, query, sort, deletedIds, false, MediaFilter.ALL, viewModelScope, scope != null, null, scope, g?.first, g?.second)
+            mediaListPager(getMedia, bucketIds, query, sort, deletedIds, false, MediaFilter.ALL, viewModelScope, false, null, scope, g?.first, g?.second)
         }
     }
 

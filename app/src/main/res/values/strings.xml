@@ -145,4 +145,7 @@
     <string name="diag_failed">فشل</string>
     <string name="diag_copy">نسخ</string>
     <string name="diag_copied">تم النسخ</string>
+    <string name="diag_screen_count">المجموعة في الشاشة</string>
+    <string name="diag_excluded">المجلدات المستثناة</string>
+    <string name="empty_error">تعذر التحميل (%1$s)</string>
 </resources>

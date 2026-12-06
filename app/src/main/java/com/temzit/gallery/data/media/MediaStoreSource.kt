@@ -228,7 +228,7 @@ class MediaStoreSource @Inject constructor(
     }
 
     /** Real counts behind the screenshots collection and the people order, for the diagnostics screen. */
-    suspend fun diagnostics(): DiagReport = withContext(Dispatchers.IO) {
+    suspend fun diagnostics(excludeBuckets: Set<Long> = emptySet()): DiagReport = withContext(Dispatchers.IO) {
         fun count(sel: String, args: Array<String>): Int = try {
             resolver.query(filesUri, arrayOf(MediaStore.Files.FileColumns._ID), sel, args, null)?.use { it.count } ?: 0
         } catch (_: Exception) { -1 }
@@ -241,6 +241,10 @@ class MediaStoreSource @Inject constructor(
         val people = try { com.temzit.gallery.faces.FaceScanner.store(context).people() } catch (_: Throwable) { null }
         val final = try {
             querySnapshot(null, Scope.wrap(Scope.SCREENS, null), MediaSort.DATE_DESC, false, MediaFilter.ALL, emptySet()).size
+        } catch (_: Throwable) { -1 }
+        // The count the collection screen actually loads (same function, same exclusions as the screen).
+        val screen = try {
+            querySnapshot(null, Scope.wrap(Scope.SCREENS, null), MediaSort.DATE_DESC, false, MediaFilter.ALL, excludeBuckets).size
         } catch (_: Throwable) { -1 }
         DiagReport(
             totalImages = count(imgSel, imgArgs),
@@ -255,6 +259,9 @@ class MediaStoreSource @Inject constructor(
             screenPairs = det.pairs.joinToString(", ") { "${it.first}x${it.second}" },
             manual = manual.size,
             finalCount = final,
+            screenCount = screen,
+            excludedNames = if (excludeBuckets.isEmpty()) emptyList()
+                else excludeBuckets.map { id -> folders.firstOrNull { it.bucketId == id }?.name ?: id.toString() },
             peopleTotal = people?.size ?: -1,
             peopleNamed = people?.count { it.name != null } ?: -1,
             topBuckets = folders.sortedByDescending { it.count }.take(8).map { it.name to it.count }

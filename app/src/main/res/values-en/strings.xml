@@ -145,4 +145,7 @@
     <string name="diag_failed">failed</string>
     <string name="diag_copy">Copy</string>
     <string name="diag_copied">Copied</string>
+    <string name="diag_screen_count">Collection on screen</string>
+    <string name="diag_excluded">Excluded folders</string>
+    <string name="empty_error">Couldn't load (%1$s)</string>
 </resources>

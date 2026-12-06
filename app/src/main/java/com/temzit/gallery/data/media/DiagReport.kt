@@ -10,6 +10,8 @@ data class DiagReport(
     val screenPairs: String,
     val manual: Int,
     val finalCount: Int,
+    val screenCount: Int,
+    val excludedNames: List<String>,
     val peopleTotal: Int,
     val peopleNamed: Int,
     val topBuckets: List<Pair<String, Int>>

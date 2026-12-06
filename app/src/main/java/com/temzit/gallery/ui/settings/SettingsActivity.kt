@@ -93,7 +93,7 @@ class SettingsActivity : AppCompatActivity() {
     private fun showDiagnostics() {
         lifecycleScope.launch {
             val r = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                try { store.diagnostics() } catch (_: Throwable) { null }
+                try { store.diagnostics(exclusions.excluded.value) } catch (_: Throwable) { null }
             } ?: return@launch
             val pi = try { packageManager.getPackageInfo(packageName, 0) } catch (_: Exception) { null }
             val code = pi?.let {
@@ -117,6 +117,9 @@ class SettingsActivity : AppCompatActivity() {
             line(R.string.diag_rule_size, n(r.dimsRule))
             line(R.string.diag_manual, r.manual.toString())
             line(R.string.diag_final, n(r.finalCount))
+            line(R.string.diag_screen_count, n(r.screenCount))
+            if (r.excludedNames.isNotEmpty())
+                sb.append(getString(R.string.diag_excluded)).append(": ").append(r.excludedNames.joinToString(", ")).append('\n')
             line(R.string.diag_people, n(r.peopleTotal) + " (" + getString(R.string.diag_people_named) + " " + n(r.peopleNamed) + ")")
             sb.append(getString(R.string.diag_top_buckets)).append(":\n")
             for ((name, count) in r.topBuckets) sb.append("    ").append(name).append(": ").append(count).append('\n')

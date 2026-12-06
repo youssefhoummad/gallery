@@ -222,9 +222,22 @@ tap_id('btn_more');time.sleep(1);tap_text(T['settings']);time.sleep(1.5)
 tap_text('تشخيص');time.sleep(4)
 shot('f71-diagnostics')
 if not any('المجموعة النهائية' in (n.get('text') or '') for n in ui()):fail('diagnostics report missing')
-if not any('1.71' in (n.get('text') or '') for n in ui()):fail('diagnostics missing version')
+if not any('1.72' in (n.get('text') or '') for n in ui()):fail('diagnostics missing version')
 shell('input','keyevent','4');time.sleep(1)
 tap_id('btn_back');time.sleep(1.5)
+
+# 6d. Excluded folders must not empty the smart collections (batch 72).
+longpress_text('MovedShots');time.sleep(1)
+tap_text(T['hide']);time.sleep(1)
+tap_text(T['hide']);time.sleep(1.5)
+tap_text('لقطات شاشة');time.sleep(2.5)
+if thumbs()<2:fail('excluding a folder emptied the Screenshots collection')
+shell('input','keyevent','4');time.sleep(1.5)
+tap_id('btn_more');time.sleep(1);tap_text(T['settings']);time.sleep(1.5)
+tap_text(T['excluded']);time.sleep(1.5)
+tap_text('MovedShots');time.sleep(1)
+tap_text(T['show']);time.sleep(1.5)
+tap_id('btn_back');time.sleep(1);tap_id('btn_back');time.sleep(1.5)
 
 # 7. Group by month / year in the Photos tab.
 tap_text(T['photos']);time.sleep(2.5)
