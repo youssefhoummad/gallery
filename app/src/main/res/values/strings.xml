@@ -115,6 +115,10 @@
     <string name="group_year">حسب السنة</string>
     <string name="col_selfies">سيلفي</string>
     <string name="col_people">أشخاص</string>
+    <string name="tag_screenshots_add">إضافة إلى لقطات الشاشة</string>
+    <string name="tag_screenshots_remove">إزالة من لقطات الشاشة</string>
+    <string name="tagged_screenshots">أضيفت إلى لقطات الشاشة</string>
+    <string name="untagged_screenshots">أزيلت من لقطات الشاشة</string>
     <string name="col_screenshots">لقطات شاشة</string>
     <string name="col_favorites">المفضلة</string>
     <string name="favorites_label">المفضلة فقط</string>

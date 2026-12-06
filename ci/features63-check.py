@@ -201,6 +201,22 @@ tap_text('المفضلة');time.sleep(2.5)
 shot('f67-collection-favorites')
 if thumbs()<1:fail('Favorites collection is empty')
 shell('input','keyevent','4');time.sleep(1.5)
+
+# 6b. Manual tag: file a normal photo into the Screenshots collection by hand, then undo.
+tap_text('PinTest');time.sleep(2)
+ns=[n for n in ui() if n.get('resource-id')==PKG+':id/thumb']
+assert ns,'no thumbs in PinTest'
+x,y=center(ns[0]);shell('input','swipe',str(x),str(y),str(x),str(y),'900');time.sleep(1.5)
+tap_id('btn_tag_screens');time.sleep(1.5)
+shell('input','keyevent','4');time.sleep(1.5)
+tap_text('لقطات شاشة');time.sleep(2.5)
+shot('f70-screenshots-manual')
+if thumbs()<3:fail('manual tag did not add the photo to Screenshots')
+ns=[n for n in ui() if n.get('resource-id')==PKG+':id/thumb']
+x,y=center(ns[-1]);shell('input','swipe',str(x),str(y),str(x),str(y),'900');time.sleep(1.5)
+tap_id('btn_tag_screens');time.sleep(1.5)
+if thumbs()!=2:fail('manual tag removal did not drop the photo')
+shell('input','keyevent','4');time.sleep(1.5)
 # 7. Group by month / year in the Photos tab.
 tap_text(T['photos']);time.sleep(2.5)
 tap_id('btn_group');time.sleep(1)

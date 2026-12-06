@@ -115,6 +115,10 @@
     <string name="group_year">By year</string>
     <string name="col_selfies">Selfies</string>
     <string name="col_people">People</string>
+    <string name="tag_screenshots_add">Add to Screenshots</string>
+    <string name="tag_screenshots_remove">Remove from Screenshots</string>
+    <string name="tagged_screenshots">Added to Screenshots</string>
+    <string name="untagged_screenshots">Removed from Screenshots</string>
     <string name="col_screenshots">Screenshots</string>
     <string name="col_favorites">Favorites</string>
     <string name="favorites_label">Favorites only</string>

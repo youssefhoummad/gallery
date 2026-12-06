@@ -138,6 +138,24 @@ class FolderActivity : AppCompatActivity() {
         findViewById<ImageButton>(R.id.btn_close_selection).setOnClickListener {
             viewModel.clearSelection()
         }
+        findViewById<ImageButton>(R.id.btn_tag_screens).apply {
+            contentDescription = getString(if (viewModel.scope == com.temzit.gallery.data.media.Scope.SCREENS)
+                R.string.tag_screenshots_remove else R.string.tag_screenshots_add)
+            setOnClickListener {
+                val ids = viewModel.selectedIds()
+                if (ids.isEmpty()) return@setOnClickListener
+                val add = viewModel.scope != com.temzit.gallery.data.media.Scope.SCREENS
+                lifecycleScope.launch {
+                    withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        val det = com.temzit.gallery.data.media.ScreenshotDetector(this@FolderActivity)
+                        if (add) det.addManual(ids) else det.removeManual(ids)
+                    }
+                    toast(getString(if (add) R.string.tagged_screenshots else R.string.untagged_screenshots))
+                    viewModel.clearSelection()
+                    viewModel.notifyChanged()
+                }
+            }
+        }
         findViewById<ImageButton>(R.id.btn_share).setOnClickListener {
             ShareHelper.share(this, viewModel.selection.value.map { it.uri })
             viewModel.clearSelection()

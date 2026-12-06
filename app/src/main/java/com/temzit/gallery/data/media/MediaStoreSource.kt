@@ -106,6 +106,8 @@ class MediaStoreSource @Inject constructor(
             // resolution is a candidate too (verified against camera EXIF below).
             val det = ScreenshotDetector(context)
             var sel = screensNameOnly.removeSuffix(")")
+            val manual = det.manualIds()
+            if (manual.isNotEmpty()) sel += " OR ${MediaStore.Files.FileColumns._ID} IN (" + manual.take(2000).joinToString(",") + ")"
             val a = ArrayList<String>()
             for (p in det.pairs) {
                 sel += " OR (${MediaStore.Files.FileColumns.WIDTH} = ? AND ${MediaStore.Files.FileColumns.HEIGHT} = ?) OR (${MediaStore.Files.FileColumns.WIDTH} = ? AND ${MediaStore.Files.FileColumns.HEIGHT} = ?)"
@@ -178,7 +180,8 @@ class MediaStoreSource @Inject constructor(
         }
         if (scope == Scope.SCREENS) {
             val det = ScreenshotDetector(context)
-            out.retainAll { det.keep(it.name, it.bucket, it.width, it.height, it.id) }
+            val manual = det.manualIds()
+            out.retainAll { it.id in manual || det.keep(it.name, it.bucket, it.width, it.height, it.id) }
         }
         if (scope == Scope.PEOPLE && peopleIds != null) {
             // Person-grouped order: the largest group first, its photos newest first.
