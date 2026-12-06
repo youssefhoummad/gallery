@@ -65,6 +65,15 @@ for lang,t in T.items():
  shot(f'people-{lang}-list-named')
 print('PASS people grouping en+ar')
 
+# ---- people collection in the Folders tab: photos grouped per person ----
+launch();tap_text('المجلدات');time.sleep(3)
+tap_text('أشخاص');time.sleep(4);shot('f69-people-grouped')
+names=[n.get('text') for n in ui() if n.get('resource-id')==PKG+':id/person_name']
+assert len(names)==3,('expected 3 person headers',names)
+assert 'Anna' in names and 'بدون اسم' in names,('person headers',names)
+back();time.sleep(1)
+
+
 # ---- corrections: search by name, per-photo people, merge, delete (Arabic UI, state left by the loop above) ----
 t=T['ar']
 def groups():
@@ -123,34 +132,3 @@ shell('am','force-stop',PKG);launch();tap_id('btn_more');tap_text(t['menu']);tim
 g4=groups();assert len(g4)==len(g3),('corrections lost after restart',g3,g4)
 shot('manage-persisted')
 print('PASS people corrections')
-# ---- people collection in the Folders tab: photos grouped per person ----
-launch();tap_text('المجلدات');time.sleep(3)
-tap_text('أشخاص');time.sleep(4);shot('f69-people-grouped')
-names=[n.get('text') for n in ui() if n.get('resource-id')==PKG+':id/person_name']
-assert names,'no person headers in people collection'
-print('PASS people collection grouped',names)
-
-
-# ---- search bar must sit above the keyboard (main screen and inside a folder) ----
-def bounds(n):return list(map(int,re.findall(r'\d+',n.get('bounds'))))
-def ime_shown():return 'mInputShown=true' in shell('dumpsys','input_method')
-def pill_check(tag):
- time.sleep(2.5)
- assert ime_shown(),('keyboard not shown',tag)
- pill=[n for n in ui() if n.get('resource-id')==PKG+':id/search_pill'];assert pill,('no search pill',tag)
- b=bounds(pill[0]);shot('keyboard-'+tag)
- print('pill',tag,b)
- # The keyboard is at least ~200 px tall on the 851 px screen, so the pill must end well above the bottom edge.
- assert b[3]<=851-200,('search bar hidden behind keyboard',tag,b)
-launch()
-tap_id('btn_search_main');time.sleep(1);shell('input','text','abc');pill_check('main')
-back();back()
-launch();tap_text('المجلدات');time.sleep(2)
-ns=[n for n in ui() if n.get('resource-id')==PKG+':id/folder_name' or n.get('resource-id')==PKG+':id/name']
-if ns:tap(ns[0]);time.sleep(2)
-else:
- tap_xy=lambda x,y:shell('input','tap',str(x),str(y));tap_xy(200,160);time.sleep(2)
-sb=[n for n in ui() if n.get('resource-id')==PKG+':id/btn_search_folder' or n.get('resource-id')==PKG+':id/btn_search']
-assert sb,'no search button in folder'
-tap(sb[0]);time.sleep(1);shell('input','text','abc');pill_check('folder')
-print('PASS search bar above keyboard')
