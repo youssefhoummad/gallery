@@ -71,6 +71,7 @@ tap_text('أشخاص');time.sleep(4);shot('f69-people-grouped')
 names=[n.get('text') for n in ui() if n.get('resource-id')==PKG+':id/person_name']
 assert len(names)==3,('expected 3 person headers',names)
 assert 'Anna' in names and 'بدون اسم' in names,('person headers',names)
+assert names[0]=='Anna',('people collection default order should be by name',names)
 back();time.sleep(1)
 
 

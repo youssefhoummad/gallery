@@ -62,7 +62,9 @@ class MediaStoreSource @Inject constructor(
             MediaStore.Files.FileColumns.MEDIA_TYPE,
             MediaStore.Files.FileColumns.DISPLAY_NAME,
             MediaStore.Files.FileColumns.SIZE,
-            MediaStore.Files.FileColumns.BUCKET_DISPLAY_NAME
+            MediaStore.Files.FileColumns.BUCKET_DISPLAY_NAME,
+            MediaStore.Files.FileColumns.WIDTH,
+            MediaStore.Files.FileColumns.HEIGHT
         )
         val dateRanges = if (query.isNullOrBlank()) null else DateQuery.parse(query)
         // People: a name typed in search also finds that person's photos.
@@ -96,7 +98,16 @@ class MediaStoreSource @Inject constructor(
             selection += " AND ${MediaStore.Files.FileColumns.BUCKET_DISPLAY_NAME} = 'Camera'"
         }
         if (scope == Scope.SCREENS) {
-            selection += " AND (${MediaStore.Files.FileColumns.DISPLAY_NAME} LIKE 'Screenshot%' OR ${MediaStore.Files.FileColumns.BUCKET_DISPLAY_NAME} LIKE '%creenshot%')"
+            // Screenshots hide under many names and folders; an image at exactly the screen
+            // resolution is a candidate too (verified against camera EXIF below).
+            val det = ScreenshotDetector(context)
+            var sel = " (${MediaStore.Files.FileColumns.DISPLAY_NAME} LIKE '%creenshot%' OR ${MediaStore.Files.FileColumns.DISPLAY_NAME} LIKE '%screen_shot%' OR ${MediaStore.Files.FileColumns.DISPLAY_NAME} LIKE '%screencap%' OR ${MediaStore.Files.FileColumns.BUCKET_DISPLAY_NAME} LIKE '%creenshot%'"
+            for (p in det.pairs) {
+                sel += " OR (${MediaStore.Files.FileColumns.WIDTH} = ? AND ${MediaStore.Files.FileColumns.HEIGHT} = ?) OR (${MediaStore.Files.FileColumns.WIDTH} = ? AND ${MediaStore.Files.FileColumns.HEIGHT} = ?)"
+                args += p.first.toString(); args += p.second.toString()
+                args += p.second.toString(); args += p.first.toString()
+            }
+            selection += " AND" + sel + ")"
         }
         if (!query.isNullOrBlank()) {
             if (dateRanges == null) {
@@ -134,19 +145,30 @@ class MediaStoreSource @Inject constructor(
                     val inRange = dateRanges.any { taken >= it.from && taken < it.to }
                     if (!inRange && !nm.contains(query!!.trim(), ignoreCase = true) && c.getLong(idIx) !in personIds) continue
                 }
-                out.add(IdDate(c.getLong(idIx), taken, type))
+                out.add(IdDate(c.getLong(idIx), taken, type,
+                    c.getInt(c.getColumnIndexOrThrow(MediaStore.Files.FileColumns.WIDTH)),
+                    c.getInt(c.getColumnIndexOrThrow(MediaStore.Files.FileColumns.HEIGHT)),
+                    c.getString(c.getColumnIndexOrThrow(MediaStore.Files.FileColumns.DISPLAY_NAME)) ?: "",
+                    c.getString(c.getColumnIndexOrThrow(MediaStore.Files.FileColumns.BUCKET_DISPLAY_NAME)) ?: ""))
             }
         }
         if (scope == Scope.SELFIES) {
             val front = FrontCameraDetector(context).frontIds(out.map { it.id })
             out.retainAll { it.id in front }
         }
+        if (scope == Scope.SCREENS) {
+            val det = ScreenshotDetector(context)
+            out.retainAll { det.keep(it.name, it.bucket, it.width, it.height, it.id) }
+        }
         if (scope == Scope.PEOPLE && peopleIds != null) {
             // Person-grouped order: the largest group first, its photos newest first.
             try {
                 val st = com.temzit.gallery.faces.FaceScanner.store(context)
                 val ranks = HashMap<Long, Int>()
-                st.people().forEachIndexed { i, p -> ranks[p.id] = i }
+                // Default order in the people collection: by name, unnamed last.
+                val coll = java.text.Collator.getInstance()
+                st.people().sortedWith(compareBy<com.temzit.gallery.faces.PersonRow, String>(coll) { it.name ?: "\uFFFF" }.thenByDescending { it.photos }.thenBy { it.id })
+                    .forEachIndexed { i, p -> ranks[p.id] = i }
                 val owner = st.mediaPersonBest()
                 out.sortWith(compareBy({ ranks[owner[it.id]] ?: Int.MAX_VALUE }, { -it.dateTaken }, { -it.id }))
             } catch (_: Throwable) { }

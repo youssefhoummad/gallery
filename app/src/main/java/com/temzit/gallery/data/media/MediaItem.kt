@@ -21,7 +21,7 @@ data class MediaItem(
     val isFavorite: Boolean = false
 )
 
-data class IdDate(val id: Long, val dateTaken: Long, val type: MediaType)
+data class IdDate(val id: Long, val dateTaken: Long, val type: MediaType, val width: Int = 0, val height: Int = 0, val name: String = "", val bucket: String = "")
 
 /** One month or year card in the Photos tab: range [from, to) in epoch ms. month is -1 for a year. */
 data class GroupInfo(
