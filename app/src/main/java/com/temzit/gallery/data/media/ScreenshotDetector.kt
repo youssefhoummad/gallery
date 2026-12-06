@@ -39,7 +39,7 @@ class ScreenshotDetector(private val context: Context) {
 
     fun nameMatch(name: String, bucket: String): Boolean =
         name.contains("creenshot", ignoreCase = true) || name.contains("screen_shot", ignoreCase = true) ||
-            name.contains("screencap", ignoreCase = true) || bucket.contains("creenshot", ignoreCase = true)
+            name.contains("screencap", ignoreCase = true) || name.contains("لقطة") || bucket.contains("creenshot", ignoreCase = true)
 
     fun matchesSize(w: Int, h: Int): Boolean =
         pairs.any { (w == it.first && h == it.second) || (w == it.second && h == it.first) }

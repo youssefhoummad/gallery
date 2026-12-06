@@ -97,17 +97,26 @@ class MediaStoreSource @Inject constructor(
             // Stock camera apps save front-camera photos in the Camera folder; only those are read.
             selection += " AND ${MediaStore.Files.FileColumns.BUCKET_DISPLAY_NAME} = 'Camera'"
         }
+        val screensNameOnly = " (${MediaStore.Files.FileColumns.DISPLAY_NAME} LIKE '%creenshot%' OR ${MediaStore.Files.FileColumns.DISPLAY_NAME} LIKE '%screen_shot%' OR ${MediaStore.Files.FileColumns.DISPLAY_NAME} LIKE '%screencap%' OR ${MediaStore.Files.FileColumns.DISPLAY_NAME} LIKE '%لقطة%' OR ${MediaStore.Files.FileColumns.BUCKET_DISPLAY_NAME} LIKE '%creenshot%')"
+        var screensSel: String? = null
+        var screensArgsAt = -1
+        var screensArgsCount = 0
         if (scope == Scope.SCREENS) {
             // Screenshots hide under many names and folders; an image at exactly the screen
             // resolution is a candidate too (verified against camera EXIF below).
             val det = ScreenshotDetector(context)
-            var sel = " (${MediaStore.Files.FileColumns.DISPLAY_NAME} LIKE '%creenshot%' OR ${MediaStore.Files.FileColumns.DISPLAY_NAME} LIKE '%screen_shot%' OR ${MediaStore.Files.FileColumns.DISPLAY_NAME} LIKE '%screencap%' OR ${MediaStore.Files.FileColumns.BUCKET_DISPLAY_NAME} LIKE '%creenshot%'"
+            var sel = screensNameOnly.removeSuffix(")")
+            val a = ArrayList<String>()
             for (p in det.pairs) {
                 sel += " OR (${MediaStore.Files.FileColumns.WIDTH} = ? AND ${MediaStore.Files.FileColumns.HEIGHT} = ?) OR (${MediaStore.Files.FileColumns.WIDTH} = ? AND ${MediaStore.Files.FileColumns.HEIGHT} = ?)"
-                args += p.first.toString(); args += p.second.toString()
-                args += p.second.toString(); args += p.first.toString()
+                a += p.first.toString(); a += p.second.toString()
+                a += p.second.toString(); a += p.first.toString()
             }
-            selection += " AND" + sel + ")"
+            screensSel = sel + ")"
+            screensArgsAt = args.size
+            screensArgsCount = a.size
+            selection += " AND" + screensSel
+            args += a
         }
         if (!query.isNullOrBlank()) {
             if (dateRanges == null) {
@@ -128,7 +137,18 @@ class MediaStoreSource @Inject constructor(
             MediaSort.SIZE -> "${MediaStore.Files.FileColumns.SIZE} DESC, ${MediaStore.MediaColumns._ID} DESC"
         }
         val out = ArrayList<IdDate>(4096)
-        resolver.query(filesUri, projection, selection, args.toTypedArray(), order)?.use { c ->
+        val cursor = try {
+            resolver.query(filesUri, projection, selection, args.toTypedArray(), order)
+        } catch (e: Exception) {
+            if (screensSel != null) {
+                // Some MediaProvider builds reject width/height in a hand-built selection;
+                // retry with name matching only rather than showing an empty collection.
+                selection = selection.replace(screensSel!!, screensNameOnly)
+                args.subList(screensArgsAt, screensArgsAt + screensArgsCount).clear()
+                resolver.query(filesUri, projection, selection, args.toTypedArray(), order)
+            } else throw e
+        }
+        cursor?.use { c ->
             val idIx = c.getColumnIndexOrThrow(MediaStore.Files.FileColumns._ID)
             val dtIx = c.getColumnIndexOrThrow(MediaStore.Files.FileColumns.DATE_TAKEN)
             val daIx = c.getColumnIndexOrThrow(MediaStore.Files.FileColumns.DATE_ADDED)
