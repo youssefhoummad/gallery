@@ -63,6 +63,7 @@ class MediaStoreSource @Inject constructor(
             MediaStore.Files.FileColumns.DISPLAY_NAME,
             MediaStore.Files.FileColumns.SIZE,
             MediaStore.Files.FileColumns.BUCKET_DISPLAY_NAME,
+            MediaStore.Files.FileColumns.BUCKET_ID,
             MediaStore.Files.FileColumns.WIDTH,
             MediaStore.Files.FileColumns.HEIGHT
         )
@@ -118,16 +119,16 @@ class MediaStoreSource @Inject constructor(
         val commonArgs = ArrayList(args)
         var screensDimsSel: String? = null
         var screensDimsArgs: List<String> = emptyList()
+        var shotBucketIds: Set<Long> = emptySet()
         if (scope == Scope.SCREENS) {
             val det = ScreenshotDetector(context)
             val manual = try { det.manualIds() } catch (_: Throwable) { emptySet<Long>() }
-            // Screenshot folders are resolved to bucket ids in Kotlin: some MediaProvider
-            // builds (MIUI) reject bucket_display_name inside a hand-built selection,
-            // which silently emptied the collection. bucket_id IN is what folders use.
-            val shotBuckets = try {
-                queryFolders().mapNotNull { f -> if (ScreenshotDetector.nameMatches("", f.name)) f.bucketId else null }.toSet()
-            } catch (_: Throwable) { emptySet<Long>() }
-            selection += " AND" + ScreensQuery.base(shotBuckets, manual)
+            // Screenshot folders are resolved to bucket ids in Kotlin (by folder name AND
+            // by path, so DCIM/Screenshots matches even if the provider localizes the
+            // folder name): some MediaProvider builds (MIUI) reject bucket_display_name
+            // inside a hand-built selection, which silently emptied the collection.
+            shotBucketIds = try { screenshotBuckets().map { it.first }.toSet() } catch (_: Throwable) { emptySet<Long>() }
+            selection += " AND" + ScreensQuery.base(shotBucketIds, manual)
             ScreensQuery.dims(det.pairs)?.let { screensDimsSel = it.first; screensDimsArgs = it.second }
         }
         val order = when (sort) {
@@ -161,7 +162,8 @@ class MediaStoreSource @Inject constructor(
                     c.getInt(c.getColumnIndexOrThrow(MediaStore.Files.FileColumns.WIDTH)),
                     c.getInt(c.getColumnIndexOrThrow(MediaStore.Files.FileColumns.HEIGHT)),
                     c.getString(c.getColumnIndexOrThrow(MediaStore.Files.FileColumns.DISPLAY_NAME)) ?: "",
-                    c.getString(c.getColumnIndexOrThrow(MediaStore.Files.FileColumns.BUCKET_DISPLAY_NAME)) ?: ""))
+                    c.getString(c.getColumnIndexOrThrow(MediaStore.Files.FileColumns.BUCKET_DISPLAY_NAME)) ?: "",
+                    c.getLong(c.getColumnIndexOrThrow(MediaStore.Files.FileColumns.BUCKET_ID))))
             }
         }
         val cursor = try {
@@ -189,7 +191,7 @@ class MediaStoreSource @Inject constructor(
             val det = ScreenshotDetector(context)
             val manual = try { det.manualIds() } catch (_: Throwable) { emptySet<Long>() }
             out.retainAll { r ->
-                if (r.id in manual) true
+                if (r.id in manual || r.bucketId in shotBucketIds) true
                 else try { det.keep(r.name, r.bucket, r.width, r.height, r.id) }
                 catch (_: Throwable) { ScreenshotDetector.nameMatches(r.name, r.bucket) }
             }
@@ -227,6 +229,31 @@ class MediaStoreSource @Inject constructor(
         }
     }
 
+    /**
+     * Screenshot folders as (bucketId, name), matched on the folder name AND on the file
+     * path (DCIM/Screenshots, Pictures/Screenshots), so a provider that localizes
+     * BUCKET_DISPLAY_NAME still matches through the path. Names only, no size columns.
+     */
+    private fun screenshotBuckets(): List<Pair<Long, String>> {
+        val pathCol = if (Build.VERSION.SDK_INT >= 29)
+            MediaStore.Files.FileColumns.RELATIVE_PATH else MediaStore.Files.FileColumns.DATA
+        val out = LinkedHashMap<Long, String>()
+        resolver.query(
+            filesUri,
+            arrayOf(MediaStore.Files.FileColumns.BUCKET_ID, MediaStore.Files.FileColumns.BUCKET_DISPLAY_NAME, pathCol),
+            "media_type = ?", arrayOf(MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE.toString()), null
+        )?.use { c ->
+            while (c.moveToNext()) {
+                val name = c.getString(1) ?: ""
+                val path = c.getString(2) ?: ""
+                if (ScreenshotDetector.nameMatches("", name) ||
+                    path.contains("screenshot", ignoreCase = true) || path.contains("لقط"))
+                    out[c.getLong(0)] = name
+            }
+        }
+        return out.map { it.key to it.value }
+    }
+
     /** Real counts behind the screenshots collection and the people order, for the diagnostics screen. */
     suspend fun diagnostics(excludeBuckets: Set<Long> = emptySet()): DiagReport = withContext(Dispatchers.IO) {
         fun count(sel: String, args: Array<String>): Int = try {
@@ -236,7 +263,7 @@ class MediaStoreSource @Inject constructor(
         val imgArgs = arrayOf(MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE.toString())
         val det = ScreenshotDetector(context)
         val folders = try { queryFolders() } catch (_: Throwable) { emptyList() }
-        val shotFolders = folders.filter { ScreenshotDetector.nameMatches("", it.name) }
+        val shotFolders = try { screenshotBuckets() } catch (_: Throwable) { emptyList() }
         val manual = try { det.manualIds() } catch (_: Throwable) { emptySet<Long>() }
         val people = try { com.temzit.gallery.faces.FaceScanner.store(context).people() } catch (_: Throwable) { null }
         val final = try {
@@ -250,8 +277,8 @@ class MediaStoreSource @Inject constructor(
             totalImages = count(imgSel, imgArgs),
             nameRule = count(imgSel + " AND" + ScreensQuery.namesOnly(), imgArgs),
             bucketRule = if (shotFolders.isEmpty()) 0 else count(
-                imgSel + " AND bucket_id IN (" + shotFolders.joinToString(",") { it.bucketId.toString() } + ")", imgArgs),
-            buckets = shotFolders.map { it.name to it.count },
+                imgSel + " AND bucket_id IN (" + shotFolders.joinToString(",") { it.first.toString() } + ")", imgArgs),
+            buckets = shotFolders.map { f -> f.second to (folders.firstOrNull { it.bucketId == f.first }?.count ?: 0) },
             dimsRule = run {
                 val d = ScreensQuery.dims(det.pairs)
                 if (d == null) -1 else count(imgSel + " AND" + d.first, (imgArgs.toList() + d.second).toTypedArray())
