@@ -248,7 +248,10 @@ class MediaStoreSource @Inject constructor(
             bucketRule = if (shotFolders.isEmpty()) 0 else count(
                 imgSel + " AND bucket_id IN (" + shotFolders.joinToString(",") { it.bucketId.toString() } + ")", imgArgs),
             buckets = shotFolders.map { it.name to it.count },
-            dimsRule = ScreensQuery.dims(det.pairs)?.let { (s, a) -> count(imgSel + " AND" + s, (imgArgs + a).toTypedArray()) } ?: -1,
+            dimsRule = run {
+                val d = ScreensQuery.dims(det.pairs)
+                if (d == null) -1 else count(imgSel + " AND" + d.first, (imgArgs.toList() + d.second).toTypedArray())
+            },
             screenPairs = det.pairs.joinToString(", ") { "${it.first}x${it.second}" },
             manual = manual.size,
             finalCount = final,
