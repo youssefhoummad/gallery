@@ -185,9 +185,7 @@ shell('input','keyevent','4');time.sleep(1)
 
 # 6. Collections in the Folders tab (batch 67).
 tap_text(T['folders']);time.sleep(2)
-for _ in range(3):
- shell('input','swipe','200','250','200','650','300');time.sleep(0.6)
-shot('f67-folders-collections')
+shot('f68-collections-row')
 for lab in ('سيلفي','أشخاص','لقطات شاشة','المفضلة'):
     if not has_text(lab):fail('collection missing in Folders tab: '+lab)
 tap_text('لقطات شاشة');time.sleep(2.5)

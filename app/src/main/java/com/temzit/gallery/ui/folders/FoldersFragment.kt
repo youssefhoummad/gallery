@@ -13,6 +13,7 @@ import androidx.fragment.app.viewModels
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.recyclerview.widget.ConcatAdapter
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -34,6 +35,7 @@ class FoldersFragment : Fragment(R.layout.fragment_folders), SearchToggle {
     private var gridMode = false
     private var span = 2
     private lateinit var adapter: FoldersAdapter
+    private lateinit var collectionsAdapter: CollectionsAdapter
 
     override fun onResume() {
         super.onResume()
@@ -48,21 +50,22 @@ class FoldersFragment : Fragment(R.layout.fragment_folders), SearchToggle {
         val empty = view.findViewById<TextView>(R.id.empty_view)
         val searchInput = view.findViewById<EditText>(R.id.search_input)
 
+        collectionsAdapter = CollectionsAdapter { folder ->
+            startActivity(Intent(requireContext(), FolderActivity::class.java).apply {
+                putExtra(FolderActivity.EXTRA_SCOPE, folder.scope)
+                putExtra(FolderActivity.EXTRA_NAME, getString(when (folder.scope) {
+                    com.temzit.gallery.data.media.Scope.FAV -> R.string.col_favorites
+                    com.temzit.gallery.data.media.Scope.SCREENS -> R.string.col_screenshots
+                    com.temzit.gallery.data.media.Scope.SELFIES -> R.string.col_selfies
+                    else -> R.string.col_people
+                }))
+            })
+        }
         adapter = FoldersAdapter(
             onClick = { folder ->
                 startActivity(Intent(requireContext(), FolderActivity::class.java).apply {
-                    if (folder.scope != null) {
-                        putExtra(FolderActivity.EXTRA_SCOPE, folder.scope)
-                        putExtra(FolderActivity.EXTRA_NAME, getString(when (folder.scope) {
-                            com.temzit.gallery.data.media.Scope.FAV -> R.string.col_favorites
-                            com.temzit.gallery.data.media.Scope.SCREENS -> R.string.col_screenshots
-                            com.temzit.gallery.data.media.Scope.SELFIES -> R.string.col_selfies
-                            else -> R.string.col_people
-                        }))
-                    } else {
-                        putExtra(FolderActivity.EXTRA_BUCKET_IDS, folder.bucketIds.toLongArray())
-                        putExtra(FolderActivity.EXTRA_NAME, folder.name)
-                    }
+                    putExtra(FolderActivity.EXTRA_BUCKET_IDS, folder.bucketIds.toLongArray())
+                    putExtra(FolderActivity.EXTRA_NAME, folder.name)
                 })
             },
             onLongClick = { folder -> if (folder.scope == null) confirmExclude(folder) }
@@ -70,7 +73,7 @@ class FoldersFragment : Fragment(R.layout.fragment_folders), SearchToggle {
         adapter.gridMode = gridMode
         applyLayoutManager(recycler)
         recycler.setHasFixedSize(true)
-        recycler.adapter = adapter
+        recycler.adapter = ConcatAdapter(collectionsAdapter, adapter)
         empty.setOnClickListener { viewModel.refresh() }
 
         searchInput.doAfterTextChanged { viewModel.query.value = it?.toString().orEmpty() }
@@ -113,6 +116,8 @@ class FoldersFragment : Fragment(R.layout.fragment_folders), SearchToggle {
                         if (list.isEmpty() && PermissionHelper.hasPermission(requireContext()))
                             View.VISIBLE else View.GONE
                 } }
+                launch { kotlinx.coroutines.flow.combine(viewModel.collections, viewModel.query) { c, q -> if (q.isBlank()) c else emptyList() }
+                    .collect { collectionsAdapter.items = it } }
                 launch { viewModel.error.collectLatest { error ->
                     if (error != null) {
                         empty.visibility = View.VISIBLE
@@ -164,6 +169,10 @@ class FoldersFragment : Fragment(R.layout.fragment_folders), SearchToggle {
     private fun applyLayoutManager(recycler: RecyclerView) {
         if (gridMode) {
             val grid = GridLayoutManager(requireContext(), span)
+            grid.spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
+                override fun getSpanSize(position: Int): Int =
+                    if (collectionsAdapter.itemCount > 0 && position == 0) grid.spanCount else 1
+            }
             recycler.layoutManager = grid
             com.temzit.gallery.ui.common.AdaptiveGrid.bind(recycler, grid, { 190 })
         } else recycler.layoutManager = LinearLayoutManager(requireContext())

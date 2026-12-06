@@ -26,9 +26,9 @@ class FoldersViewModel @Inject constructor(
     val query = MutableStateFlow("")
     val sort = MutableStateFlow(FolderSort.COUNT_DESC)
 
-    private val collections = MutableStateFlow<List<FolderInfo>>(emptyList())
+    val collections = MutableStateFlow<List<FolderInfo>>(emptyList())
 
-    val folders: Flow<List<FolderInfo>> = combine(raw, query, sort, pinnedStore.pinned, collections) { list, q, s, pinned, cols ->
+    val folders: Flow<List<FolderInfo>> = combine(raw, query, sort, pinnedStore.pinned) { list, q, s, pinned ->
         val trimmed = q.trim()
         val filtered = if (trimmed.isEmpty()) list
         else list.filter { it.name.contains(trimmed, ignoreCase = true) }
@@ -37,7 +37,7 @@ class FoldersViewModel @Inject constructor(
             FolderSort.NAME_ASC -> filtered.sortedBy { it.name.lowercase() }
         }
         // Pinned folders first, keeping the chosen order inside each group.
-        (if (trimmed.isEmpty()) cols else emptyList()) + sorted.sortedByDescending { f -> f.bucketIds.any { it in pinned } }
+        sorted.sortedByDescending { f -> f.bucketIds.any { it in pinned } }
     }
 
     val error = MutableStateFlow<Throwable?>(null)
@@ -63,10 +63,13 @@ class FoldersViewModel @Inject constructor(
     fun setPinned(folder: FolderInfo, pinned: Boolean) = pinnedStore.setPinned(folder.bucketIds, pinned)
 
     fun refresh() {
+        // Collections load on their own: the first selfie scan reads photo metadata and can take a while.
+        viewModelScope.launch {
+            try { collections.value = repository.collections() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { }
+        }
         viewModelScope.launch {
             try {
                 getFolders.refresh()
-                collections.value = repository.collections()
                 error.value = null
             } catch (e: kotlinx.coroutines.CancellationException) { throw e
             } catch (e: Exception) { error.value = e }

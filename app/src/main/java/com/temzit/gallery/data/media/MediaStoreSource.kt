@@ -51,10 +51,9 @@ class MediaStoreSource @Inject constructor(
                 val p = scope.split(':'); scopeFrom = p[1].toLong(); scopeTo = p[2].toLong(); useRange = true
             }
         }
-        val faceStore = if ((scope == Scope.PEOPLE || scope == Scope.SELFIES) && com.temzit.gallery.faces.FaceFeature.ENABLED)
+        val faceStore = if (scope == Scope.PEOPLE && com.temzit.gallery.faces.FaceFeature.ENABLED)
             try { com.temzit.gallery.faces.FaceScanner.store(context) } catch (_: Throwable) { null } else null
         val peopleIds: Set<Long>? = if (scope == Scope.PEOPLE) (try { faceStore?.peopleMediaIds() } catch (_: Throwable) { null } ?: emptySet()) else null
-        val singleFaceIds: Set<Long> = if (scope == Scope.SELFIES) (try { faceStore?.singleFaceMediaIds() } catch (_: Throwable) { null } ?: emptySet()) else emptySet()
         if (favoritesOnly && Build.VERSION.SDK_INT < 29) return@withContext emptyList()
         val projection = arrayOf(
             MediaStore.Files.FileColumns._ID,
@@ -63,9 +62,7 @@ class MediaStoreSource @Inject constructor(
             MediaStore.Files.FileColumns.MEDIA_TYPE,
             MediaStore.Files.FileColumns.DISPLAY_NAME,
             MediaStore.Files.FileColumns.SIZE,
-            MediaStore.Files.FileColumns.BUCKET_DISPLAY_NAME,
-            MediaStore.Files.FileColumns.WIDTH,
-            MediaStore.Files.FileColumns.HEIGHT
+            MediaStore.Files.FileColumns.BUCKET_DISPLAY_NAME
         )
         val dateRanges = if (query.isNullOrBlank()) null else DateQuery.parse(query)
         // People: a name typed in search also finds that person's photos.
@@ -93,6 +90,10 @@ class MediaStoreSource @Inject constructor(
         }
         if (favoritesOnly) {
             selection += " AND is_favorite = 1"
+        }
+        if (scope == Scope.SELFIES) {
+            // Stock camera apps save front-camera photos in the Camera folder; only those are read.
+            selection += " AND ${MediaStore.Files.FileColumns.BUCKET_DISPLAY_NAME} = 'Camera'"
         }
         if (scope == Scope.SCREENS) {
             selection += " AND (${MediaStore.Files.FileColumns.DISPLAY_NAME} LIKE 'Screenshot%' OR ${MediaStore.Files.FileColumns.BUCKET_DISPLAY_NAME} LIKE '%creenshot%')"
@@ -128,15 +129,6 @@ class MediaStoreSource @Inject constructor(
                     MediaType.VIDEO else MediaType.IMAGE
                 if (useRange && (taken < scopeFrom || taken >= scopeTo)) continue
                 if (peopleIds != null && c.getLong(idIx) !in peopleIds) continue
-                if (scope == Scope.SELFIES) {
-                    val nm = c.getString(c.getColumnIndexOrThrow(MediaStore.Files.FileColumns.DISPLAY_NAME)) ?: ""
-                    val bk = c.getString(c.getColumnIndexOrThrow(MediaStore.Files.FileColumns.BUCKET_DISPLAY_NAME)) ?: ""
-                    val named = nm.contains("selfie", true) || bk.contains("selfie", true) || nm.contains("سيلفي") || bk.contains("سيلفي")
-                    val w = c.getInt(c.getColumnIndexOrThrow(MediaStore.Files.FileColumns.WIDTH))
-                    val h = c.getInt(c.getColumnIndexOrThrow(MediaStore.Files.FileColumns.HEIGHT))
-                    val portraitCam = bk.equals("Camera", true) && h > w && c.getLong(idIx) in singleFaceIds
-                    if (!named && !portraitCam) continue
-                }
                 if (dateRanges != null) {
                     val nm = c.getString(c.getColumnIndexOrThrow(MediaStore.Files.FileColumns.DISPLAY_NAME)) ?: ""
                     val inRange = dateRanges.any { taken >= it.from && taken < it.to }
@@ -144,6 +136,10 @@ class MediaStoreSource @Inject constructor(
                 }
                 out.add(IdDate(c.getLong(idIx), taken, type))
             }
+        }
+        if (scope == Scope.SELFIES) {
+            val front = FrontCameraDetector(context).frontIds(out.map { it.id })
+            out.retainAll { it.id in front }
         }
         // Items without DATE_TAKEN sort last in SQL; re-sort with the date-added fallback.
         when (sort) {
