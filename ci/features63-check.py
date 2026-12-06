@@ -15,6 +15,10 @@ def tap_id(rid):
  ns=[n for n in ui() if n.get('resource-id')==PKG+':id/'+rid];assert ns,'Missing id '+rid;tap(ns[0])
 def longpress_text(label,ms=900):
  ns=[n for n in ui() if n.get('text')==label];assert ns,'Missing '+label
+ for _ in range(3):
+  if center(ns[0])[1]<=620:break
+  shell('input','swipe','200','600','200','250','300');time.sleep(1)
+  ns=[n for n in ui() if n.get('text')==label];assert ns,'Missing '+label
  x,y=center(ns[0]);shell('input','swipe',str(x),str(y),str(x),str(y),str(ms));time.sleep(1.2)
 def has_text(label):return any(n.get('text')==label for n in ui())
 def shot(name):
