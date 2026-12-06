@@ -24,6 +24,21 @@ object PermissionHelper {
         )
     }
 
+    enum class State { FULL, PARTIAL, NONE }
+
+    fun state(context: Context): State {
+        fun has(name: String) = ContextCompat.checkSelfPermission(context, name) == PackageManager.PERMISSION_GRANTED
+        return when {
+            Build.VERSION.SDK_INT >= 34 -> when {
+                has(android.Manifest.permission.READ_MEDIA_IMAGES) || has(android.Manifest.permission.READ_MEDIA_VIDEO) -> State.FULL
+                has(android.Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED) -> State.PARTIAL
+                else -> State.NONE
+            }
+            Build.VERSION.SDK_INT >= 33 -> if (has(android.Manifest.permission.READ_MEDIA_IMAGES) || has(android.Manifest.permission.READ_MEDIA_VIDEO)) State.FULL else State.NONE
+            else -> if (has(android.Manifest.permission.READ_EXTERNAL_STORAGE)) State.FULL else State.NONE
+        }
+    }
+
     fun hasPermission(context: Context): Boolean {
         fun has(name: String) = ContextCompat.checkSelfPermission(context, name) == PackageManager.PERMISSION_GRANTED
         return when {

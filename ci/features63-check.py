@@ -217,6 +217,15 @@ x,y=center(ns[-1]);shell('input','swipe',str(x),str(y),str(x),str(y),'900');time
 tap_id('btn_tag_screens');time.sleep(1.5)
 if thumbs()!=2:fail('manual tag removal did not drop the photo')
 shell('input','keyevent','4');time.sleep(1.5)
+# 6c. Diagnostics report (batch 71).
+tap_id('btn_more');time.sleep(1);tap_text(T['settings']);time.sleep(1.5)
+tap_text('تشخيص');time.sleep(4)
+shot('f71-diagnostics')
+if not any('المجموعة النهائية' in (n.get('text') or '') for n in ui()):fail('diagnostics report missing')
+if not any('1.71' in (n.get('text') or '') for n in ui()):fail('diagnostics missing version')
+shell('input','keyevent','4');time.sleep(1)
+tap_id('btn_back');time.sleep(1.5)
+
 # 7. Group by month / year in the Photos tab.
 tap_text(T['photos']);time.sleep(2.5)
 tap_id('btn_group');time.sleep(1)

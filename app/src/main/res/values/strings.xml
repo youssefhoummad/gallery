@@ -126,4 +126,23 @@
     <string name="wallpaper_unsupported">لا يوجد تطبيق لتعيين الخلفية</string>
     <string name="action_more">المزيد</string>
     <string name="folder_pinned_desc">مثبّت: %1$s</string>
+    <string name="settings_diagnostics">تشخيص</string>
+    <string name="diag_version">الإصدار</string>
+    <string name="diag_permission">صلاحية الصور</string>
+    <string name="diag_perm_full">كاملة</string>
+    <string name="diag_perm_partial">جزئية (صور محددة)</string>
+    <string name="diag_perm_none">مرفوضة</string>
+    <string name="diag_total">مجموع الصور</string>
+    <string name="diag_rule_name">قاعدة الاسم</string>
+    <string name="diag_rule_bucket">قاعدة المجلد</string>
+    <string name="diag_screen">حجم الشاشة</string>
+    <string name="diag_rule_size">قاعدة حجم الشاشة</string>
+    <string name="diag_manual">موسومة يدويًا</string>
+    <string name="diag_final">المجموعة النهائية</string>
+    <string name="diag_people">الأشخاص</string>
+    <string name="diag_people_named">مسمّون</string>
+    <string name="diag_top_buckets">أكبر المجلدات</string>
+    <string name="diag_failed">فشل</string>
+    <string name="diag_copy">نسخ</string>
+    <string name="diag_copied">تم النسخ</string>
 </resources>

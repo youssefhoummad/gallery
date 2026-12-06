@@ -21,6 +21,7 @@ import com.google.android.material.button.MaterialButton
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.progressindicator.LinearProgressIndicator
 import com.temzit.gallery.R
+import com.temzit.gallery.faces.PeopleSort
 import com.temzit.gallery.faces.FaceScanner
 import com.temzit.gallery.faces.PersonRow
 import com.temzit.gallery.ui.common.AdaptiveGrid
@@ -170,10 +171,8 @@ class PeopleActivity : AppCompatActivity() {
     private fun reload() {
         lifecycleScope.launch {
             val list = withContext(Dispatchers.IO) {
-                // Default order: by name, unnamed last.
-                val coll = java.text.Collator.getInstance()
-                FaceScanner.store(applicationContext).people()
-                    .sortedWith(compareBy<PersonRow, String>(coll) { it.name ?: "\uFFFF" }.thenByDescending { it.photos }.thenBy { it.id })
+                // Default order: by name (Arabic-aware), unnamed last.
+                FaceScanner.store(applicationContext).people().sortedWith(PeopleSort.comparator)
             }
             people = list
             adapter.submit(list)

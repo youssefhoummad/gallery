@@ -35,7 +35,12 @@ class ScreenshotDetector(private val context: Context) {
         out.toList()
     }
 
-    private val sig: String get() = pairs.joinToString(",") { "${it.first}x${it.second}" }
+    // The app version is part of the signature so a version upgrade re-derives the cache.
+    private val sig: String get() = pairs.joinToString(",") { "${it.first}x${it.second}" } + "|v" + appVersion
+    private val appVersion: Long get() = try {
+        @Suppress("DEPRECATION")
+        context.packageManager.getPackageInfo(context.packageName, 0).versionCode.toLong()
+    } catch (_: Throwable) { 0L }
 
     fun nameMatch(name: String, bucket: String): Boolean = nameMatches(name, bucket)
 
@@ -43,7 +48,8 @@ class ScreenshotDetector(private val context: Context) {
         /** The name/folder rule alone: the safe fallback when EXIF or the cache fails. */
         fun nameMatches(name: String, bucket: String): Boolean =
             name.contains("creenshot", ignoreCase = true) || name.contains("screen_shot", ignoreCase = true) ||
-                name.contains("screencap", ignoreCase = true) || name.contains("لقطة") || bucket.contains("creenshot", ignoreCase = true)
+                name.contains("screencap", ignoreCase = true) || name.contains("لقطة") ||
+                bucket.contains("creenshot", ignoreCase = true) || bucket.contains("لقطة")
     }
 
     fun matchesSize(w: Int, h: Int): Boolean =

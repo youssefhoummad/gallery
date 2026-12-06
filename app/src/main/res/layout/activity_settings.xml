@@ -109,6 +109,18 @@
             </LinearLayout>
 
             <TextView
+                android:id="@+id/row_diagnostics"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="?attr/selectableItemBackground"
+                android:paddingHorizontal="20dp"
+                android:paddingVertical="16dp"
+                android:text="@string/settings_diagnostics"
+                android:textSize="16sp"
+                android:textColor="?attr/colorOnSurface"
+                android:textAlignment="viewStart" />
+
+            <TextView
                 android:id="@+id/row_about"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"

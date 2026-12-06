@@ -126,4 +126,23 @@
     <string name="wallpaper_unsupported">No app can set the wallpaper</string>
     <string name="action_more">More</string>
     <string name="folder_pinned_desc">Pinned: %1$s</string>
+    <string name="settings_diagnostics">Diagnostics</string>
+    <string name="diag_version">Version</string>
+    <string name="diag_permission">Photos permission</string>
+    <string name="diag_perm_full">Full</string>
+    <string name="diag_perm_partial">Partial (selected photos)</string>
+    <string name="diag_perm_none">Denied</string>
+    <string name="diag_total">Total images</string>
+    <string name="diag_rule_name">Name rule</string>
+    <string name="diag_rule_bucket">Folder rule</string>
+    <string name="diag_screen">Screen size</string>
+    <string name="diag_rule_size">Screen-size rule</string>
+    <string name="diag_manual">Manually tagged</string>
+    <string name="diag_final">Final collection</string>
+    <string name="diag_people">People</string>
+    <string name="diag_people_named">named</string>
+    <string name="diag_top_buckets">Largest folders</string>
+    <string name="diag_failed">failed</string>
+    <string name="diag_copy">Copy</string>
+    <string name="diag_copied">Copied</string>
 </resources>

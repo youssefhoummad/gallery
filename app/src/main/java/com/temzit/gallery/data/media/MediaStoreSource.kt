@@ -121,7 +121,13 @@ class MediaStoreSource @Inject constructor(
         if (scope == Scope.SCREENS) {
             val det = ScreenshotDetector(context)
             val manual = try { det.manualIds() } catch (_: Throwable) { emptySet<Long>() }
-            selection += " AND" + ScreensQuery.base(manual)
+            // Screenshot folders are resolved to bucket ids in Kotlin: some MediaProvider
+            // builds (MIUI) reject bucket_display_name inside a hand-built selection,
+            // which silently emptied the collection. bucket_id IN is what folders use.
+            val shotBuckets = try {
+                queryFolders().mapNotNull { f -> if (ScreenshotDetector.nameMatches("", f.name)) f.bucketId else null }.toSet()
+            } catch (_: Throwable) { emptySet<Long>() }
+            selection += " AND" + ScreensQuery.base(shotBuckets, manual)
             ScreensQuery.dims(det.pairs)?.let { screensDimsSel = it.first; screensDimsArgs = it.second }
         }
         val order = when (sort) {
@@ -158,7 +164,16 @@ class MediaStoreSource @Inject constructor(
                     c.getString(c.getColumnIndexOrThrow(MediaStore.Files.FileColumns.BUCKET_DISPLAY_NAME)) ?: ""))
             }
         }
-        resolver.query(filesUri, projection, selection, args.toTypedArray(), order)?.use { readRows(it) }
+        val cursor = try {
+            resolver.query(filesUri, projection, selection, args.toTypedArray(), order)
+        } catch (e: Exception) {
+            if (scope == Scope.SCREENS) {
+                // Last resort: file names only, no folder ids.
+                resolver.query(filesUri, projection, commonSelection + " AND" + ScreensQuery.namesOnly(),
+                    commonArgs.toTypedArray(), order)
+            } else throw e
+        }
+        cursor?.use { readRows(it) }
         val dimsSel = screensDimsSel
         if (dimsSel != null) {
             try {
@@ -180,20 +195,19 @@ class MediaStoreSource @Inject constructor(
             }
         }
         if (scope == Scope.PEOPLE && peopleIds != null) {
-            // Person-grouped order: the largest group first, its photos newest first.
+            // Person order: by name (Arabic-aware), unnamed last; a person's photos newest first.
             try {
                 val st = com.temzit.gallery.faces.FaceScanner.store(context)
                 val ranks = HashMap<Long, Int>()
-                // Default order in the people collection: by name, unnamed last.
-                val coll = java.text.Collator.getInstance()
-                st.people().sortedWith(compareBy<com.temzit.gallery.faces.PersonRow, String>(coll) { it.name ?: "\uFFFF" }.thenByDescending { it.photos }.thenBy { it.id })
+                st.people().sortedWith(com.temzit.gallery.faces.PeopleSort.comparator)
                     .forEachIndexed { i, p -> ranks[p.id] = i }
                 val owner = st.mediaPersonBest()
                 out.sortWith(compareBy({ ranks[owner[it.id]] ?: Int.MAX_VALUE }, { -it.dateTaken }, { -it.id }))
             } catch (_: Throwable) { }
         }
         // Items without DATE_TAKEN sort last in SQL; re-sort with the date-added fallback.
-        when (sort) {
+        // The people scope keeps its person order instead (the re-sort would wipe it).
+        if (scope != Scope.PEOPLE) when (sort) {
             MediaSort.DATE_DESC -> out.sortWith(compareByDescending<IdDate> { it.dateTaken }.thenByDescending { it.id })
             MediaSort.DATE_ASC -> out.sortWith(compareBy<IdDate> { it.dateTaken }.thenBy { it.id })
             else -> {}
@@ -211,6 +225,37 @@ class MediaStoreSource @Inject constructor(
                 coverIsVideo = false, bucketIds = emptyList(), scope = s
             )
         }
+    }
+
+    /** Real counts behind the screenshots collection and the people order, for the diagnostics screen. */
+    suspend fun diagnostics(): DiagReport = withContext(Dispatchers.IO) {
+        fun count(sel: String, args: Array<String>): Int = try {
+            resolver.query(filesUri, arrayOf(MediaStore.Files.FileColumns._ID), sel, args, null)?.use { it.count } ?: 0
+        } catch (_: Exception) { -1 }
+        val imgSel = "media_type = ?"
+        val imgArgs = arrayOf(MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE.toString())
+        val det = ScreenshotDetector(context)
+        val folders = try { queryFolders() } catch (_: Throwable) { emptyList() }
+        val shotFolders = folders.filter { ScreenshotDetector.nameMatches("", it.name) }
+        val manual = try { det.manualIds() } catch (_: Throwable) { emptySet<Long>() }
+        val people = try { com.temzit.gallery.faces.FaceScanner.store(context).people() } catch (_: Throwable) { null }
+        val final = try {
+            querySnapshot(null, Scope.wrap(Scope.SCREENS, null), MediaSort.DATE_DESC, false, MediaFilter.ALL, emptySet()).size
+        } catch (_: Throwable) { -1 }
+        DiagReport(
+            totalImages = count(imgSel, imgArgs),
+            nameRule = count(imgSel + " AND" + ScreensQuery.namesOnly(), imgArgs),
+            bucketRule = if (shotFolders.isEmpty()) 0 else count(
+                imgSel + " AND bucket_id IN (" + shotFolders.joinToString(",") { it.bucketId.toString() } + ")", imgArgs),
+            buckets = shotFolders.map { it.name to it.count },
+            dimsRule = ScreensQuery.dims(det.pairs)?.let { (s, a) -> count(imgSel + " AND" + s, (imgArgs + a).toTypedArray()) } ?: -1,
+            screenPairs = det.pairs.joinToString(", ") { "${it.first}x${it.second}" },
+            manual = manual.size,
+            finalCount = final,
+            peopleTotal = people?.size ?: -1,
+            peopleNamed = people?.count { it.name != null } ?: -1,
+            topBuckets = folders.sortedByDescending { it.count }.take(8).map { it.name to it.count }
+        )
     }
 
     /** Photos grouped by month or year, newest first; the cover is a favorite of the group, else a random photo. */
