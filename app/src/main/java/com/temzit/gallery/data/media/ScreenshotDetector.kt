@@ -48,8 +48,8 @@ class ScreenshotDetector(private val context: Context) {
         /** The name/folder rule alone: the safe fallback when EXIF or the cache fails. */
         fun nameMatches(name: String, bucket: String): Boolean =
             name.contains("creenshot", ignoreCase = true) || name.contains("screen_shot", ignoreCase = true) ||
-                name.contains("screencap", ignoreCase = true) || name.contains("لقطة") ||
-                bucket.contains("creenshot", ignoreCase = true) || bucket.contains("لقطة")
+                name.contains("screencap", ignoreCase = true) || name.contains("لقط") ||
+                bucket.contains("creenshot", ignoreCase = true) || bucket.contains("لقط")
     }
 
     fun matchesSize(w: Int, h: Int): Boolean =

@@ -18,7 +18,7 @@ object ScreensQuery {
 
     /** File-name patterns only: the last-resort selection when even the base query is rejected. */
     fun namesOnly(): String =
-        " ($NAME LIKE '%creenshot%' OR $NAME LIKE '%screen_shot%' OR $NAME LIKE '%screencap%' OR $NAME LIKE '%لقطة%')"
+        " ($NAME LIKE '%creenshot%' OR $NAME LIKE '%screen_shot%' OR $NAME LIKE '%screencap%' OR $NAME LIKE '%لقط%')"
 
     /** Always-safe union base: name patterns, screenshot folder ids, manual tags. No size columns. */
     fun base(bucketIds: Collection<Long>, manualIds: Set<Long>): String {

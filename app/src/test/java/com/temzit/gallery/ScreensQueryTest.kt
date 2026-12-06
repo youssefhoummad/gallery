@@ -18,7 +18,7 @@ class ScreensQueryTest {
         assertTrue(s.contains("_display_name LIKE '%creenshot%'"))
         assertTrue(s.contains("_display_name LIKE '%screen_shot%'"))
         assertTrue(s.contains("_display_name LIKE '%screencap%'"))
-        assertTrue(s.contains("_display_name LIKE '%لقطة%'"))
+        assertTrue(s.contains("_display_name LIKE '%لقط%'"))
         assertTrue(s.contains("bucket_id IN (7,9)"))
         assertFalse(s.contains("width"))
         assertFalse(s.contains("height"))
