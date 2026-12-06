@@ -37,9 +37,14 @@ class ScreenshotDetector(private val context: Context) {
 
     private val sig: String get() = pairs.joinToString(",") { "${it.first}x${it.second}" }
 
-    fun nameMatch(name: String, bucket: String): Boolean =
-        name.contains("creenshot", ignoreCase = true) || name.contains("screen_shot", ignoreCase = true) ||
-            name.contains("screencap", ignoreCase = true) || name.contains("لقطة") || bucket.contains("creenshot", ignoreCase = true)
+    fun nameMatch(name: String, bucket: String): Boolean = nameMatches(name, bucket)
+
+    companion object {
+        /** The name/folder rule alone: the safe fallback when EXIF or the cache fails. */
+        fun nameMatches(name: String, bucket: String): Boolean =
+            name.contains("creenshot", ignoreCase = true) || name.contains("screen_shot", ignoreCase = true) ||
+                name.contains("screencap", ignoreCase = true) || name.contains("لقطة") || bucket.contains("creenshot", ignoreCase = true)
+    }
 
     fun matchesSize(w: Int, h: Int): Boolean =
         pairs.any { (w == it.first && h == it.second) || (w == it.second && h == it.first) }

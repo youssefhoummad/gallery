@@ -97,29 +97,6 @@ class MediaStoreSource @Inject constructor(
             // Stock camera apps save front-camera photos in the Camera folder; only those are read.
             selection += " AND ${MediaStore.Files.FileColumns.BUCKET_DISPLAY_NAME} = 'Camera'"
         }
-        val screensNameOnly = " (${MediaStore.Files.FileColumns.DISPLAY_NAME} LIKE '%creenshot%' OR ${MediaStore.Files.FileColumns.DISPLAY_NAME} LIKE '%screen_shot%' OR ${MediaStore.Files.FileColumns.DISPLAY_NAME} LIKE '%screencap%' OR ${MediaStore.Files.FileColumns.DISPLAY_NAME} LIKE '%لقطة%' OR ${MediaStore.Files.FileColumns.BUCKET_DISPLAY_NAME} LIKE '%creenshot%')"
-        var screensSel: String? = null
-        var screensArgsAt = -1
-        var screensArgsCount = 0
-        if (scope == Scope.SCREENS) {
-            // Screenshots hide under many names and folders; an image at exactly the screen
-            // resolution is a candidate too (verified against camera EXIF below).
-            val det = ScreenshotDetector(context)
-            var sel = screensNameOnly.removeSuffix(")")
-            val manual = det.manualIds()
-            if (manual.isNotEmpty()) sel += " OR ${MediaStore.Files.FileColumns._ID} IN (" + manual.take(2000).joinToString(",") + ")"
-            val a = ArrayList<String>()
-            for (p in det.pairs) {
-                sel += " OR (${MediaStore.Files.FileColumns.WIDTH} = ? AND ${MediaStore.Files.FileColumns.HEIGHT} = ?) OR (${MediaStore.Files.FileColumns.WIDTH} = ? AND ${MediaStore.Files.FileColumns.HEIGHT} = ?)"
-                a += p.first.toString(); a += p.second.toString()
-                a += p.second.toString(); a += p.first.toString()
-            }
-            screensSel = sel + ")"
-            screensArgsAt = args.size
-            screensArgsCount = a.size
-            selection += " AND" + screensSel
-            args += a
-        }
         if (!query.isNullOrBlank()) {
             if (dateRanges == null) {
                 // Name search matches the file name, the folder name, and people.
@@ -132,6 +109,21 @@ class MediaStoreSource @Inject constructor(
             // Date searches are filtered in Kotlin below: MediaProvider rejects date columns
             // inside a hand-built selection ("Invalid token date_taken").
         }
+        // Screenshots: the name/folder/manual rule is the always-safe union base. It uses
+        // no width/height, which some MediaProvider builds (MIUI) reject or silently
+        // mishandle. The exact-screen-size rule runs as a separate best-effort query merged
+        // below: if it throws or returns nothing, the base results stand, so the collection
+        // can never regress to empty while named screenshots exist.
+        val commonSelection = selection
+        val commonArgs = ArrayList(args)
+        var screensDimsSel: String? = null
+        var screensDimsArgs: List<String> = emptyList()
+        if (scope == Scope.SCREENS) {
+            val det = ScreenshotDetector(context)
+            val manual = try { det.manualIds() } catch (_: Throwable) { emptySet<Long>() }
+            selection += " AND" + ScreensQuery.base(manual)
+            ScreensQuery.dims(det.pairs)?.let { screensDimsSel = it.first; screensDimsArgs = it.second }
+        }
         val order = when (sort) {
             MediaSort.DATE_DESC -> "${MediaStore.MediaColumns.DATE_TAKEN} DESC, ${MediaStore.MediaColumns._ID} DESC"
             MediaSort.DATE_ASC -> "${MediaStore.MediaColumns.DATE_TAKEN} ASC, ${MediaStore.MediaColumns._ID} ASC"
@@ -139,40 +131,40 @@ class MediaStoreSource @Inject constructor(
             MediaSort.SIZE -> "${MediaStore.Files.FileColumns.SIZE} DESC, ${MediaStore.MediaColumns._ID} DESC"
         }
         val out = ArrayList<IdDate>(4096)
-        val cursor = try {
-            resolver.query(filesUri, projection, selection, args.toTypedArray(), order)
-        } catch (e: Exception) {
-            if (screensSel != null) {
-                // Some MediaProvider builds reject width/height in a hand-built selection;
-                // retry with name matching only rather than showing an empty collection.
-                selection = selection.replace(screensSel!!, screensNameOnly)
-                args.subList(screensArgsAt, screensArgsAt + screensArgsCount).clear()
-                resolver.query(filesUri, projection, selection, args.toTypedArray(), order)
-            } else throw e
-        }
-        cursor?.use { c ->
+        val seen = HashSet<Long>()
+        fun readRows(c: android.database.Cursor) {
             val idIx = c.getColumnIndexOrThrow(MediaStore.Files.FileColumns._ID)
             val dtIx = c.getColumnIndexOrThrow(MediaStore.Files.FileColumns.DATE_TAKEN)
             val daIx = c.getColumnIndexOrThrow(MediaStore.Files.FileColumns.DATE_ADDED)
             val mtIx = c.getColumnIndexOrThrow(MediaStore.Files.FileColumns.MEDIA_TYPE)
             while (c.moveToNext()) {
+                val id = c.getLong(idIx)
+                if (!seen.add(id)) continue
                 var taken = c.getLong(dtIx)
                 if (taken <= 0L) taken = c.getLong(daIx) * 1000L
                 val type = if (c.getInt(mtIx) == MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO)
                     MediaType.VIDEO else MediaType.IMAGE
                 if (useRange && (taken < scopeFrom || taken >= scopeTo)) continue
-                if (peopleIds != null && c.getLong(idIx) !in peopleIds) continue
+                if (peopleIds != null && id !in peopleIds) continue
                 if (dateRanges != null) {
                     val nm = c.getString(c.getColumnIndexOrThrow(MediaStore.Files.FileColumns.DISPLAY_NAME)) ?: ""
                     val inRange = dateRanges.any { taken >= it.from && taken < it.to }
-                    if (!inRange && !nm.contains(query!!.trim(), ignoreCase = true) && c.getLong(idIx) !in personIds) continue
+                    if (!inRange && !nm.contains(query!!.trim(), ignoreCase = true) && id !in personIds) continue
                 }
-                out.add(IdDate(c.getLong(idIx), taken, type,
+                out.add(IdDate(id, taken, type,
                     c.getInt(c.getColumnIndexOrThrow(MediaStore.Files.FileColumns.WIDTH)),
                     c.getInt(c.getColumnIndexOrThrow(MediaStore.Files.FileColumns.HEIGHT)),
                     c.getString(c.getColumnIndexOrThrow(MediaStore.Files.FileColumns.DISPLAY_NAME)) ?: "",
                     c.getString(c.getColumnIndexOrThrow(MediaStore.Files.FileColumns.BUCKET_DISPLAY_NAME)) ?: ""))
             }
+        }
+        resolver.query(filesUri, projection, selection, args.toTypedArray(), order)?.use { readRows(it) }
+        val dimsSel = screensDimsSel
+        if (dimsSel != null) {
+            try {
+                resolver.query(filesUri, projection, commonSelection + " AND" + dimsSel,
+                    (commonArgs + screensDimsArgs).toTypedArray(), order)?.use { readRows(it) }
+            } catch (_: Exception) { /* provider rejects width/height: the base results stand */ }
         }
         if (scope == Scope.SELFIES) {
             val front = FrontCameraDetector(context).frontIds(out.map { it.id })
@@ -180,8 +172,12 @@ class MediaStoreSource @Inject constructor(
         }
         if (scope == Scope.SCREENS) {
             val det = ScreenshotDetector(context)
-            val manual = det.manualIds()
-            out.retainAll { it.id in manual || det.keep(it.name, it.bucket, it.width, it.height, it.id) }
+            val manual = try { det.manualIds() } catch (_: Throwable) { emptySet<Long>() }
+            out.retainAll { r ->
+                if (r.id in manual) true
+                else try { det.keep(r.name, r.bucket, r.width, r.height, r.id) }
+                catch (_: Throwable) { ScreenshotDetector.nameMatches(r.name, r.bucket) }
+            }
         }
         if (scope == Scope.PEOPLE && peopleIds != null) {
             // Person-grouped order: the largest group first, its photos newest first.
