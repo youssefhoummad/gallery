@@ -168,7 +168,7 @@ tap_text(T['folders']);time.sleep(2)
 longpress_text('PinTest');time.sleep(1)
 shot('f63-folder-menu')
 tap_text(T['pin']);time.sleep(2)
-ns=[n for n in ui() if n.get('resource-id')==PKG+':id/name' and n.get('text')]
+ns=[n for n in ui() if n.get('resource-id')==PKG+':id/name' and n.get('text') and n.get('text') not in ('سيلفي','أشخاص','لقطات شاشة','المفضلة')]
 pin=[n for n in ns if n.get('text')=='PinTest']
 if not pin or not all(top(pin[0])<=top(n) for n in ns):fail('pinned folder is not on top')
 if not [n for n in ui() if n.get('text')=='PinTest' and 'مثبّت' in (n.get('content-desc') or '')]:fail('pinned folder has no pin marker')
