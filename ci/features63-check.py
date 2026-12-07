@@ -217,12 +217,37 @@ x,y=center(ns[-1]);shell('input','swipe',str(x),str(y),str(x),str(y),'900');time
 tap_id('btn_tag_screens');time.sleep(1.5)
 if thumbs()!=2:fail('manual tag removal did not drop the photo')
 shell('input','keyevent','4');time.sleep(1.5)
+# 6b2. Removing an auto-detected screenshot must really drop it (batch 74), and the tag
+# button shows the struck phone for screenshots, the plain phone otherwise.
+tap_text('لقطات شاشة');time.sleep(2.5)
+before=thumbs()
+ns=[n for n in ui() if n.get('resource-id')==PKG+':id/thumb']
+x,y=center(ns[0]);shell('input','swipe',str(x),str(y),str(x),str(y),'900');time.sleep(2.5)
+ns=[n for n in ui() if n.get('resource-id')==PKG+':id/btn_tag_screens']
+assert ns,'tag button missing'
+if ns[0].get('content-desc')!='إزالة من لقطات الشاشة':fail('tag button is not the struck icon on a screenshot: %s'%ns[0].get('content-desc'))
+shot('f74-tag-remove-icon')
+tap(ns[0]);time.sleep(2)
+if thumbs()!=before-1:fail('removing an auto-detected screenshot did not drop it (%d of %d)'%(thumbs(),before))
+shell('input','keyevent','4');time.sleep(1.5)
+# File it back by hand from its folder (newest item = the MovedShots capture).
+tap_text('MovedShots');time.sleep(2)
+ns=[n for n in ui() if n.get('resource-id')==PKG+':id/thumb']
+assert ns,'no thumbs in MovedShots'
+x,y=center(ns[0]);shell('input','swipe',str(x),str(y),str(x),str(y),'900');time.sleep(2.5)
+ns=[n for n in ui() if n.get('resource-id')==PKG+':id/btn_tag_screens']
+if ns[0].get('content-desc')!='إضافة إلى لقطات الشاشة':fail('tag button is not the plain icon on a non-screenshot: %s'%ns[0].get('content-desc'))
+tap(ns[0]);time.sleep(2)
+shell('input','keyevent','4');time.sleep(1.5)
+tap_text('لقطات شاشة');time.sleep(2.5)
+if thumbs()!=before:fail('re-tagging did not restore the collection (%d of %d)'%(thumbs(),before))
+shell('input','keyevent','4');time.sleep(1.5)
 # 6c. Diagnostics report (batch 71).
 tap_id('btn_more');time.sleep(1);tap_text(T['settings']);time.sleep(1.5)
 tap_text('تشخيص');time.sleep(4)
 shot('f71-diagnostics')
 if not any('المجموعة النهائية' in (n.get('text') or '') for n in ui()):fail('diagnostics report missing')
-if not any('1.73' in (n.get('text') or '') for n in ui()):fail('diagnostics missing version')
+if not any('1.74' in (n.get('text') or '') for n in ui()):fail('diagnostics missing version')
 shell('input','keyevent','4');time.sleep(1)
 tap_id('btn_back');time.sleep(1.5)
 

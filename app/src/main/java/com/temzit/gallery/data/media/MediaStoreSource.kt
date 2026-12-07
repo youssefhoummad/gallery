@@ -190,8 +190,10 @@ class MediaStoreSource @Inject constructor(
         if (scope == Scope.SCREENS) {
             val det = ScreenshotDetector(context)
             val manual = try { det.manualIds() } catch (_: Throwable) { emptySet<Long>() }
+            val removed = try { det.removedIds() } catch (_: Throwable) { emptySet<Long>() }
             out.retainAll { r ->
-                if (r.id in manual || r.bucketId in shotBucketIds) true
+                if (r.id in removed) false
+                else if (r.id in manual || r.bucketId in shotBucketIds) true
                 else try { det.keep(r.name, r.bucket, r.width, r.height, r.id) }
                 catch (_: Throwable) { ScreenshotDetector.nameMatches(r.name, r.bucket) }
             }

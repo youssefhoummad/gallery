@@ -61,14 +61,16 @@ class ScreenshotDetector(private val context: Context) {
         return exifless(id)
     }
 
-    private class Db(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "screenshot_cache.db", null, 2) {
+    private class Db(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "screenshot_cache.db", null, 3) {
         override fun onCreate(db: SQLiteDatabase) {
             db.execSQL("CREATE TABLE photos(media_id INTEGER PRIMARY KEY, shot INTEGER NOT NULL)")
             db.execSQL("CREATE TABLE meta(k TEXT PRIMARY KEY, v TEXT)")
             db.execSQL("CREATE TABLE manual(media_id INTEGER PRIMARY KEY)")
+            db.execSQL("CREATE TABLE removed(media_id INTEGER PRIMARY KEY)")
         }
         override fun onUpgrade(db: SQLiteDatabase, o: Int, n: Int) {
             if (o < 2) db.execSQL("CREATE TABLE IF NOT EXISTS manual(media_id INTEGER PRIMARY KEY)")
+            if (o < 3) db.execSQL("CREATE TABLE IF NOT EXISTS removed(media_id INTEGER PRIMARY KEY)")
         }
     }
 
@@ -80,11 +82,22 @@ class ScreenshotDetector(private val context: Context) {
         return out
     }
 
+    /** Photos the user removed from the screenshots collection by hand (auto-detected ones). */
+    fun removedIds(): Set<Long> {
+        val out = HashSet<Long>()
+        Db(context).readableDatabase.rawQuery("SELECT media_id FROM removed", null)
+            .use { while (it.moveToNext()) out.add(it.getLong(0)) }
+        return out
+    }
+
     fun addManual(ids: Collection<Long>) {
         val db = Db(context).writableDatabase
         db.beginTransaction()
         try {
-            for (id in ids) db.insertWithOnConflict("manual", null, ContentValues().apply { put("media_id", id) }, SQLiteDatabase.CONFLICT_IGNORE)
+            for (id in ids) {
+                db.insertWithOnConflict("manual", null, ContentValues().apply { put("media_id", id) }, SQLiteDatabase.CONFLICT_IGNORE)
+                db.delete("removed", "media_id = ?", arrayOf(id.toString()))
+            }
             db.setTransactionSuccessful()
         } finally { db.endTransaction() }
     }
@@ -93,7 +106,10 @@ class ScreenshotDetector(private val context: Context) {
         val db = Db(context).writableDatabase
         db.beginTransaction()
         try {
-            for (id in ids) db.delete("manual", "media_id = ?", arrayOf(id.toString()))
+            for (id in ids) {
+                db.delete("manual", "media_id = ?", arrayOf(id.toString()))
+                db.insertWithOnConflict("removed", null, ContentValues().apply { put("media_id", id) }, SQLiteDatabase.CONFLICT_IGNORE)
+            }
             db.setTransactionSuccessful()
         } finally { db.endTransaction() }
     }

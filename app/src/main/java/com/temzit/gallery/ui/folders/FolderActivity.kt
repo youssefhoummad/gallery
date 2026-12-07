@@ -139,22 +139,29 @@ class FolderActivity : AppCompatActivity() {
         findViewById<ImageButton>(R.id.btn_close_selection).setOnClickListener {
             viewModel.clearSelection()
         }
-        findViewById<ImageButton>(R.id.btn_tag_screens).apply {
-            contentDescription = getString(if (viewModel.scope == com.temzit.gallery.data.media.Scope.SCREENS)
+        // The tag button reflects the selection: struck-through phone when everything
+        // selected is already counted as a screenshot (tap removes it), plain phone
+        // otherwise (tap files it into the collection).
+        val btnTagScreens = findViewById<ImageButton>(R.id.btn_tag_screens)
+        var tagIsRemove = viewModel.scope == com.temzit.gallery.data.media.Scope.SCREENS
+        fun paintTagButton() {
+            btnTagScreens.setImageResource(if (tagIsRemove) R.drawable.ic_screenshot_off else R.drawable.ic_screenshot)
+            btnTagScreens.contentDescription = getString(if (tagIsRemove)
                 R.string.tag_screenshots_remove else R.string.tag_screenshots_add)
-            setOnClickListener {
-                val ids = viewModel.selectedIds()
-                if (ids.isEmpty()) return@setOnClickListener
-                val add = viewModel.scope != com.temzit.gallery.data.media.Scope.SCREENS
-                lifecycleScope.launch {
-                    withContext(kotlinx.coroutines.Dispatchers.IO) {
-                        val det = com.temzit.gallery.data.media.ScreenshotDetector(this@FolderActivity)
-                        if (add) det.addManual(ids) else det.removeManual(ids)
-                    }
-                    toast(getString(if (add) R.string.tagged_screenshots else R.string.untagged_screenshots))
-                    viewModel.clearSelection()
-                    viewModel.notifyChanged()
+        }
+        paintTagButton()
+        btnTagScreens.setOnClickListener {
+            val ids = viewModel.selectedIds()
+            if (ids.isEmpty()) return@setOnClickListener
+            val add = !tagIsRemove
+            lifecycleScope.launch {
+                withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    val det = com.temzit.gallery.data.media.ScreenshotDetector(this@FolderActivity)
+                    if (add) det.addManual(ids) else det.removeManual(ids)
                 }
+                toast(getString(if (add) R.string.tagged_screenshots else R.string.untagged_screenshots))
+                viewModel.clearSelection()
+                viewModel.notifyChanged()
             }
         }
         findViewById<ImageButton>(R.id.btn_share).setOnClickListener {
@@ -224,6 +231,18 @@ class FolderActivity : AppCompatActivity() {
                         adapter.selecting = sel.isNotEmpty()
                         selectionBar.visibility = if (sel.isEmpty()) View.GONE else View.VISIBLE
                         selectionCount.text = getString(R.string.selected_count, sel.size)
+                        if (sel.isEmpty()) {
+                            tagIsRemove = viewModel.scope == com.temzit.gallery.data.media.Scope.SCREENS
+                            paintTagButton()
+                        } else {
+                            val shots = try {
+                                withContext(kotlinx.coroutines.Dispatchers.IO) { viewModel.screenshotIds() }
+                            } catch (_: Throwable) { null }
+                            if (shots != null) {
+                                tagIsRemove = sel.all { it.id in shots }
+                                paintTagButton()
+                            }
+                        }
                         // The selection bar is a root-level overlay covering the
                         // single toolbar row; nothing underneath moves.
                     }

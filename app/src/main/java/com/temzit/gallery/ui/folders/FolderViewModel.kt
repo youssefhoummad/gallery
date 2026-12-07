@@ -62,6 +62,10 @@ class FolderViewModel @Inject constructor(
 
     fun selectedIds(): List<Long> = _selection.value.map { it.id }
 
+    /** Ids currently counted in the screenshots collection (same source as the screen). */
+    suspend fun screenshotIds(): Set<Long> =
+        repository.collectionSnapshot(com.temzit.gallery.data.media.Scope.SCREENS).map { it.id }.toSet()
+
     /** Optimistically removes successfully deleted items from the grid. */
     fun markDeleted(ids: Collection<Long>) {
         if (ids.isEmpty()) return
