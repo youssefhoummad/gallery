@@ -234,6 +234,11 @@ tap_text(T['hide']);time.sleep(1.5)
 longpress_text('Screenshots');time.sleep(1)
 tap_text(T['hide']);time.sleep(1)
 tap_text(T['hide']);time.sleep(1.5)
+# With both folders hidden the main Photos grid keeps only the two PinTest photos.
+tap_text(T['photos']);time.sleep(2.5)
+if thumbs()!=2:fail('hidden folders still leak into the Photos grid (%d thumbs)'%thumbs())
+shot('f73-photos-hidden')
+tap_text(T['folders']);time.sleep(2)
 def cx(n):
     b=re.findall(r'\d+',n.get('bounds'));return (int(b[0])+int(b[2]))//2
 tile=[n for n in ui() if n.get('resource-id')==PKG+':id/col_name' and n.get('text')=='لقطات شاشة']
@@ -243,6 +248,14 @@ got=re.sub(r'\D','',cnt[0].get('text') or '') if cnt else ''
 if not got or int(got)<2:fail('screenshots tile count dropped after hiding folders: '+(cnt[0].get('text') if cnt else 'none'))
 tap_text('لقطات شاشة');time.sleep(2.5)
 if thumbs()<2:fail('excluding folders emptied the Screenshots collection screen')
+# Opening a photo from inside the collection must work even while its folder is hidden.
+ns=[n for n in ui() if n.get('resource-id')==PKG+':id/thumb']
+assert ns,'no thumbs in the collection'
+tap(ns[0]);time.sleep(2.5)
+if not [n for n in ui() if n.get('resource-id')==PKG+':id/pager']:fail('viewer did not open a photo from the hidden-folder collection')
+shot('f73-viewer-from-hidden')
+shell('input','keyevent','4');time.sleep(1.5)
+if thumbs()<2:fail('did not return to the collection grid')
 shell('input','keyevent','4');time.sleep(1.5)
 tap_id('btn_more');time.sleep(1);tap_text(T['settings']);time.sleep(1.5)
 tap_text(T['excluded']);time.sleep(1.5)
