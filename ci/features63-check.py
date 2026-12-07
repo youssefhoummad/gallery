@@ -228,15 +228,18 @@ tap_id('btn_back');time.sleep(1.5)
 
 # 6d. Excluded folders must not empty the smart collections (batches 72-73):
 # neither the collection screen nor the collections-row count may drop.
+tap_text(T['photos']);time.sleep(2.5)
+pre=thumbs()
+tap_text(T['folders']);time.sleep(2)
 longpress_text('MovedShots');time.sleep(1)
 tap_text(T['hide']);time.sleep(1)
 tap_text(T['hide']);time.sleep(1.5)
 longpress_text('Screenshots');time.sleep(1)
 tap_text(T['hide']);time.sleep(1)
 tap_text(T['hide']);time.sleep(1.5)
-# With both folders hidden the main Photos grid keeps only the two PinTest photos.
+# With both folders hidden the main Photos grid drops exactly their two items.
 tap_text(T['photos']);time.sleep(2.5)
-if thumbs()!=2:fail('hidden folders still leak into the Photos grid (%d thumbs)'%thumbs())
+if thumbs()!=pre-2:fail('hidden folders still leak into the Photos grid (%d of %d)'%(thumbs(),pre))
 shot('f73-photos-hidden')
 tap_text(T['folders']);time.sleep(2)
 def cx(n):
