@@ -71,7 +71,12 @@ class MediaRepository @Inject constructor(
         }
     }
 
-    suspend fun collections(): List<FolderInfo> = store.queryCollections(exclusions.excluded.value)
+    // Collections never apply the hidden-folders list: hiding a folder only cleans up the Photos grid.
+    suspend fun collections(): List<FolderInfo> = store.queryCollections(emptySet())
+
+    /** The exact snapshot the collection screen loads (FolderViewModel -> GetMediaUseCase -> mediaPager). */
+    suspend fun collectionSnapshot(scope: String): List<com.temzit.gallery.data.media.IdDate> =
+        store.querySnapshot(null, com.temzit.gallery.data.media.Scope.wrap(scope, null), MediaSort.DATE_DESC, false, MediaFilter.ALL, emptySet())
 
     suspend fun groups(byYear: Boolean) = store.queryGroups(byYear, exclusions.excluded.value)
 

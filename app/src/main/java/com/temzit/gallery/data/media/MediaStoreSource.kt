@@ -269,10 +269,6 @@ class MediaStoreSource @Inject constructor(
         val final = try {
             querySnapshot(null, Scope.wrap(Scope.SCREENS, null), MediaSort.DATE_DESC, false, MediaFilter.ALL, emptySet()).size
         } catch (_: Throwable) { -1 }
-        // The count the collection screen actually loads (same function, same exclusions as the screen).
-        val screen = try {
-            querySnapshot(null, Scope.wrap(Scope.SCREENS, null), MediaSort.DATE_DESC, false, MediaFilter.ALL, excludeBuckets).size
-        } catch (_: Throwable) { -1 }
         DiagReport(
             totalImages = count(imgSel, imgArgs),
             nameRule = count(imgSel + " AND" + ScreensQuery.namesOnly(), imgArgs),
@@ -286,7 +282,6 @@ class MediaStoreSource @Inject constructor(
             screenPairs = det.pairs.joinToString(", ") { "${it.first}x${it.second}" },
             manual = manual.size,
             finalCount = final,
-            screenCount = screen,
             excludedNames = if (excludeBuckets.isEmpty()) emptyList()
                 else excludeBuckets.map { id -> folders.firstOrNull { it.bucketId == id }?.name ?: id.toString() },
             peopleTotal = people?.size ?: -1,

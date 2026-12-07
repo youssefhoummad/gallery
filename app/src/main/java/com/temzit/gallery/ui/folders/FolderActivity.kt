@@ -89,7 +89,7 @@ class FolderActivity : AppCompatActivity() {
                 else ViewerActivity.start(
                     this, false, bucketIds, item.id,
                     com.temzit.gallery.data.media.Scope.wrap(viewModel.scope, viewModel.query.value), viewModel.sort.value,
-                    com.temzit.gallery.data.media.MediaFilter.ALL, viewModel.scope != null
+                    com.temzit.gallery.data.media.MediaFilter.ALL, false
                 )
             },
             onLongClick = { dragSelecting = true; viewModel.toggleSelect(it) }

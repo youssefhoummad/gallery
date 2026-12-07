@@ -222,20 +222,33 @@ tap_id('btn_more');time.sleep(1);tap_text(T['settings']);time.sleep(1.5)
 tap_text('تشخيص');time.sleep(4)
 shot('f71-diagnostics')
 if not any('المجموعة النهائية' in (n.get('text') or '') for n in ui()):fail('diagnostics report missing')
-if not any('1.72' in (n.get('text') or '') for n in ui()):fail('diagnostics missing version')
+if not any('1.73' in (n.get('text') or '') for n in ui()):fail('diagnostics missing version')
 shell('input','keyevent','4');time.sleep(1)
 tap_id('btn_back');time.sleep(1.5)
 
-# 6d. Excluded folders must not empty the smart collections (batch 72).
+# 6d. Excluded folders must not empty the smart collections (batches 72-73):
+# neither the collection screen nor the collections-row count may drop.
 longpress_text('MovedShots');time.sleep(1)
 tap_text(T['hide']);time.sleep(1)
 tap_text(T['hide']);time.sleep(1.5)
+longpress_text('Screenshots');time.sleep(1)
+tap_text(T['hide']);time.sleep(1)
+tap_text(T['hide']);time.sleep(1.5)
+def cx(n):
+    b=re.findall(r'\d+',n.get('bounds'));return (int(b[0])+int(b[2]))//2
+tile=[n for n in ui() if n.get('resource-id')==PKG+':id/col_name' and n.get('text')=='لقطات شاشة']
+if not tile:fail('screenshots tile missing from the collections row')
+cnt=[c for c in ui() if c.get('resource-id')==PKG+':id/col_count' and abs(cx(c)-cx(tile[0]))<60]
+got=re.sub(r'\D','',cnt[0].get('text') or '') if cnt else ''
+if not got or int(got)<2:fail('screenshots tile count dropped after hiding folders: '+(cnt[0].get('text') if cnt else 'none'))
 tap_text('لقطات شاشة');time.sleep(2.5)
-if thumbs()<2:fail('excluding a folder emptied the Screenshots collection')
+if thumbs()<2:fail('excluding folders emptied the Screenshots collection screen')
 shell('input','keyevent','4');time.sleep(1.5)
 tap_id('btn_more');time.sleep(1);tap_text(T['settings']);time.sleep(1.5)
 tap_text(T['excluded']);time.sleep(1.5)
 tap_text('MovedShots');time.sleep(1)
+tap_text(T['show']);time.sleep(1.5)
+tap_text('Screenshots');time.sleep(1)
 tap_text(T['show']);time.sleep(1.5)
 tap_id('btn_back');time.sleep(1);tap_id('btn_back');time.sleep(1.5)
 

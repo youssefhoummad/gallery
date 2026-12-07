@@ -117,7 +117,8 @@ class SettingsActivity : AppCompatActivity() {
             line(R.string.diag_rule_size, n(r.dimsRule))
             line(R.string.diag_manual, r.manual.toString())
             line(R.string.diag_final, n(r.finalCount))
-            line(R.string.diag_screen_count, n(r.screenCount))
+            val screenCount = try { repository.collectionSnapshot(com.temzit.gallery.data.media.Scope.SCREENS).size } catch (_: Throwable) { -1 }
+            line(R.string.diag_screen_count, n(screenCount))
             if (r.excludedNames.isNotEmpty())
                 sb.append(getString(R.string.diag_excluded)).append(": ").append(r.excludedNames.joinToString(", ")).append('\n')
             line(R.string.diag_people, n(r.peopleTotal) + " (" + getString(R.string.diag_people_named) + " " + n(r.peopleNamed) + ")")
