@@ -29,7 +29,18 @@ jobs:
           test -n "$KEYSTORE_B64"
           echo "$KEYSTORE_B64" | base64 -d > almaared.keystore
       - name: Unit and native-render UI tests
-        run: gradle testDebugUnitTest --no-daemon -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8"
+        # Robolectric downloads its android-all runtime jar from Maven Central on first
+        # use, and the runner's network drops it often enough to fail every UI test with
+        # MavenArtifactFetcher IOException. Retry the task; a real failure fails all three.
+        run: |
+          for attempt in 1 2 3; do
+            if gradle testDebugUnitTest --no-daemon -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8"; then
+              exit 0
+            fi
+            echo "unit tests failed on attempt $attempt (Robolectric jar download?), retrying"
+            sleep 15
+          done
+          exit 1
       - name: Build release APK
         env:
           ALMAARED_STORE_PASS: ${{ secrets.ALMAARED_STORE_PASS }}
