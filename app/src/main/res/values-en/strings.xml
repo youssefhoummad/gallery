@@ -15,6 +15,14 @@
     <string name="cancel">Cancel</string>
     <string name="rotate">Rotate</string>
     <string name="crop">Crop</string>
+    <string name="adjust">Adjust</string>
+    <string name="adjust_brightness">Brightness</string>
+    <string name="adjust_exposure">Exposure</string>
+    <string name="adjust_contrast">Contrast</string>
+    <string name="adjust_saturation">Saturation</string>
+    <string name="adjust_hue">Hue</string>
+    <string name="adjust_shadows">Shadows</string>
+    <string name="adjust_reset">Reset</string>
     <string name="save">Save</string>
     <string name="edit_saved">Saved</string>
     <string name="delete_confirm_title">Delete items</string>
@@ -123,7 +131,14 @@
     <string name="col_favorites">Favorites</string>
     <string name="favorites_label">Favorites only</string>
     <string name="set_wallpaper">Set as wallpaper</string>
-    <string name="wallpaper_unsupported">No app can set the wallpaper</string>
+    <string name="wallpaper_unsupported">
+        No app can set the wallpaper</string>
+    <string name="wallpaper_home">Home screen</string>
+    <string name="wallpaper_lock">Lock screen</string>
+    <string name="wallpaper_both">Both</string>
+    <string name="wallpaper_set">Wallpaper set</string>
+    <string name="wallpaper_failed">Could not set the wallpaper</string>
+    <string name="time_video_unsupported">A video\'s time cannot be changed</string>
     <string name="action_more">More</string>
     <string name="folder_pinned_desc">Pinned: %1$s</string>
     <string name="settings_diagnostics">Diagnostics</string>

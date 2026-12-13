@@ -3,7 +3,11 @@ package com.temzit.gallery.ui.editor
 import android.content.ContentValues
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
 import android.graphics.Matrix
+import android.graphics.Paint
 import android.graphics.RectF
 import android.net.Uri
 import android.os.Build
@@ -18,9 +22,15 @@ import androidx.lifecycle.lifecycleScope
 import com.temzit.gallery.R
 import com.temzit.gallery.util.toast
 import com.google.android.material.button.MaterialButton
+import com.google.android.material.slider.Slider
 import dagger.hilt.android.AndroidEntryPoint
 import java.io.IOException
+import kotlin.math.abs
+import kotlin.math.pow
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -30,6 +40,10 @@ class EditorActivity : AppCompatActivity() {
     private var baseBitmap: Bitmap? = null
     private var rotation = 0
     private var cropping = false
+
+    // Brightness, exposure, contrast, saturation, hue, shadows: each -100..100, 0 = untouched.
+    private val adjust = FloatArray(6)
+    private var previewJob: Job? = null
 
     private lateinit var image: ImageView
     private lateinit var cropView: CropView
@@ -53,13 +67,13 @@ class EditorActivity : AppCompatActivity() {
             val bmp = withContext(Dispatchers.IO) { decodeOriented(uri, 1600) }
             if (bmp == null) { toast(getString(R.string.save_failed)); finish(); return@launch }
             baseBitmap = bmp
-            image.setImageBitmap(bmp)
+            rebuildPreview()
         }
 
         findViewById<MaterialButton>(R.id.btn_rotate).setOnClickListener {
-            val base = baseBitmap ?: return@setOnClickListener
+            if (baseBitmap == null) return@setOnClickListener
             rotation = (rotation + 90) % 360
-            image.setImageBitmap(rotate(base, rotation))
+            rebuildPreview()
             if (cropping) refreshCropRect()
         }
 
@@ -70,7 +84,53 @@ class EditorActivity : AppCompatActivity() {
             if (cropping) cropView.post { refreshCropRect() }
         }
 
+        findViewById<MaterialButton>(R.id.btn_adjust).setOnClickListener {
+            val panel = findViewById<View>(R.id.adjust_panel)
+            panel.visibility = if (panel.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+        }
+
+        slider(R.id.slider_brightness, BRIGHTNESS)
+        slider(R.id.slider_exposure, EXPOSURE)
+        slider(R.id.slider_contrast, CONTRAST)
+        slider(R.id.slider_saturation, SATURATION)
+        slider(R.id.slider_hue, HUE)
+        slider(R.id.slider_shadows, SHADOWS)
+
+        findViewById<MaterialButton>(R.id.btn_adjust_reset).setOnClickListener {
+            for (id in intArrayOf(
+                R.id.slider_brightness, R.id.slider_exposure, R.id.slider_contrast,
+                R.id.slider_saturation, R.id.slider_hue, R.id.slider_shadows
+            )) findViewById<Slider>(id).value = 0f
+            rebuildPreview()
+        }
+
         findViewById<MaterialButton>(R.id.btn_save).setOnClickListener { save() }
+    }
+
+    private fun slider(id: Int, index: Int) {
+        findViewById<Slider>(id).addOnChangeListener { _, value, _ ->
+            adjust[index] = value
+            schedulePreview()
+        }
+    }
+
+    /** The preview follows the sliders, but not on every single step. */
+    private fun schedulePreview() {
+        previewJob?.cancel()
+        previewJob = lifecycleScope.launch {
+            delay(90)
+            rebuildPreview()
+        }
+    }
+
+    private fun hasAdjust(): Boolean = adjust.any { abs(it) > 0.01f }
+
+    private fun rebuildPreview() {
+        val base = baseBitmap ?: return
+        val upright = rotate(base, rotation)
+        val shown = if (hasAdjust()) applyAdjust(upright) else upright
+        if (upright !== base && upright !== shown) upright.recycle()
+        image.setImageBitmap(shown)
     }
 
     private fun refreshCropRect() {
@@ -99,12 +159,18 @@ class EditorActivity : AppCompatActivity() {
                 try {
                     val full = decodeOriented(uri, 3000) ?: return@withContext false
                     val rotated = rotate(full, rotation)
+                    if (rotated !== full) full.recycle()
                     val x = (fractions.left * rotated.width).toInt().coerceIn(0, rotated.width - 1)
                     val y = (fractions.top * rotated.height).toInt().coerceIn(0, rotated.height - 1)
                     val w = (fractions.width() * rotated.width).toInt().coerceIn(1, rotated.width - x)
                     val h = (fractions.height() * rotated.height).toInt().coerceIn(1, rotated.height - y)
-                    val out = Bitmap.createBitmap(rotated, x, y, w, h)
-                    writeToStore(out, uri)
+                    val cropped = Bitmap.createBitmap(rotated, x, y, w, h)
+                    if (cropped !== rotated) rotated.recycle()
+                    val out = if (hasAdjust()) applyAdjust(cropped) else cropped
+                    val written = writeToStore(out, uri)
+                    if (out !== cropped) cropped.recycle()
+                    out.recycle()
+                    written
                 } catch (_: Exception) { false }
             }
             if (ok) {
@@ -116,6 +182,104 @@ class EditorActivity : AppCompatActivity() {
             }
         }
     }
+
+    // ---- adjustments -------------------------------------------------------
+
+    /** One pass through a colour matrix: exposure, contrast, brightness, saturation, hue. */
+    private fun buildColorMatrix(): ColorMatrix {
+        val m = ColorMatrix()
+
+        val gain = 2.0.pow((adjust[EXPOSURE] / 100.0) * 1.5).toFloat()
+        if (abs(gain - 1f) > 0.001f) {
+            m.postConcat(ColorMatrix().apply { setScale(gain, gain, gain, 1f) })
+        }
+
+        val c = 1f + adjust[CONTRAST] / 100f * 0.8f
+        if (abs(c - 1f) > 0.001f) {
+            val t = (1f - c) * 127.5f
+            m.postConcat(ColorMatrix(floatArrayOf(
+                c, 0f, 0f, 0f, t,
+                0f, c, 0f, 0f, t,
+                0f, 0f, c, 0f, t,
+                0f, 0f, 0f, 1f, 0f
+            )))
+        }
+
+        val b = adjust[BRIGHTNESS] / 100f * 80f
+        if (abs(b) > 0.01f) {
+            m.postConcat(ColorMatrix(floatArrayOf(
+                1f, 0f, 0f, 0f, b,
+                0f, 1f, 0f, 0f, b,
+                0f, 0f, 1f, 0f, b,
+                0f, 0f, 0f, 1f, 0f
+            )))
+        }
+
+        val sat = 1f + adjust[SATURATION] / 100f
+        if (abs(sat - 1f) > 0.001f) {
+            m.postConcat(ColorMatrix().apply { setSaturation(sat) })
+        }
+
+        if (abs(adjust[HUE]) > 0.01f) {
+            m.postConcat(hueMatrix(adjust[HUE] / 100f * 180f))
+        }
+        return m
+    }
+
+    private fun hueMatrix(degrees: Float): ColorMatrix {
+        val rad = Math.toRadians(degrees.toDouble())
+        val cos = Math.cos(rad).toFloat()
+        val sin = Math.sin(rad).toFloat()
+        val lr = 0.213f
+        val lg = 0.715f
+        val lb = 0.072f
+        return ColorMatrix(floatArrayOf(
+            lr + cos * (1 - lr) + sin * (-lr), lg + cos * (-lg) + sin * (-lg), lb + cos * (-lb) + sin * (1 - lb), 0f, 0f,
+            lr + cos * (-lr) + sin * 0.143f, lg + cos * (1 - lg) + sin * 0.140f, lb + cos * (-lb) + sin * (-0.283f), 0f, 0f,
+            lr + cos * (-lr) + sin * (-(1 - lr)), lg + cos * (-lg) + sin * lg, lb + cos * (1 - lb) + sin * lb, 0f, 0f,
+            0f, 0f, 0f, 1f, 0f
+        ))
+    }
+
+    private fun applyAdjust(src: Bitmap): Bitmap {
+        val out = Bitmap.createBitmap(src.width, src.height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(out)
+        val paint = Paint(Paint.FILTER_BITMAP_FLAG)
+        paint.colorFilter = ColorMatrixColorFilter(buildColorMatrix())
+        canvas.drawBitmap(src, 0f, 0f, paint)
+        if (abs(adjust[SHADOWS]) > 0.5f) applyShadowCurve(out, adjust[SHADOWS])
+        return out
+    }
+
+    /** Shadows are not a linear operation, so they run as a curve over the pixels, strip by strip. */
+    private fun applyShadowCurve(bmp: Bitmap, amount: Float) {
+        val gamma = 1f - (amount / 100f) * 0.6f
+        val lut = IntArray(256)
+        for (i in 0..255) {
+            lut[i] = (Math.pow(i / 255.0, gamma.toDouble()) * 255.0).roundToInt().coerceIn(0, 255)
+        }
+        val width = bmp.width
+        val strip = 64
+        val buf = IntArray(width * strip)
+        var y = 0
+        while (y < bmp.height) {
+            val rows = minOf(strip, bmp.height - y)
+            bmp.getPixels(buf, 0, width, 0, y, width, rows)
+            val n = width * rows
+            for (i in 0 until n) {
+                val c = buf[i]
+                val a = c ushr 24 and 0xFF
+                val r = lut[c ushr 16 and 0xFF]
+                val g = lut[c ushr 8 and 0xFF]
+                val b = lut[c and 0xFF]
+                buf[i] = (a shl 24) or (r shl 16) or (g shl 8) or b
+            }
+            bmp.setPixels(buf, 0, width, 0, y, width, rows)
+            y += rows
+        }
+    }
+
+    // ---- output ------------------------------------------------------------
 
     /** Folder of the original (Android 10+: relative path like "DCIM/Camera/"). */
     private fun sourceRelativePath(src: Uri): String? {
@@ -214,5 +378,11 @@ class EditorActivity : AppCompatActivity() {
 
     companion object {
         const val EXTRA_URI = "uri"
+        private const val BRIGHTNESS = 0
+        private const val EXPOSURE = 1
+        private const val CONTRAST = 2
+        private const val SATURATION = 3
+        private const val HUE = 4
+        private const val SHADOWS = 5
     }
 }

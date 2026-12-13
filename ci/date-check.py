@@ -11,6 +11,8 @@ def tap(n):
  x,y=center(n);shell('input','tap',str(x),str(y));time.sleep(1.5)
 def tap_id(rid):
  ns=[n for n in ui() if n.get('resource-id')==rid or n.get('resource-id')==PKG+':id/'+rid];assert ns,'Missing id '+rid;tap(ns[0])
+def tap_text(label):
+ ns=[n for n in ui() if n.get('text')==label];assert ns,'Missing '+label;tap(ns[0])
 def shot(name):
  os.makedirs('screenshots',exist_ok=True)
  with open('screenshots/'+name+'.png','wb') as f:subprocess.run(['adb','exec-out','screencap','-p'],stdout=f,check=True)
@@ -45,9 +47,29 @@ assert not re.search('[\u0660-\u0669\u06f0-\u06f9]',txt),'date picker shows non-
 assert re.search('[0-9]',txt),'date picker shows no digits'
 shell('input','tap','162','434');time.sleep(1.5);shot('date-3b-picked')
 ok=[n for n in ui() if n.get('resource-id')=='android:id/button1'];assert ok,'no OK'
-tap(ok[0]);time.sleep(1)
+tap(ok[0]);time.sleep(1.5)
 after_pick=[n.get('text') for n in ui() if n.get('resource-id')==PKG+':id/edit_date'];print('date picked',after_pick)
 assert after_pick!=before,'date did not change in sheet'
+
+# Batch 75: the time of day is edited in the same place, right after the date.
+dlg=ui()
+ids=[(n.get('resource-id') or '') for n in dlg]
+txt=''.join((n.get('text') or '')+(n.get('content-desc') or '') for n in dlg)
+print('time dialog ids',[i for i in ids if i.startswith('android:id/')])
+assert any(i.endswith(('am_label','pm_label','time_header','radial_picker')) for i in ids),'time picker did not open after the date picker'
+assert not re.search('[\u0660-\u0669\u06f0-\u06f9]',txt),'time picker shows non-Western digits'
+assert re.search('[0-9]',txt),'time picker shows no digits'
+shot('date-3c-time')
+pm=[n for n in dlg if (n.get('resource-id') or '').endswith('pm_label')]
+if pm: tap(pm[0]);time.sleep(1);shot('date-3d-time-pm')
+else: print('WARNING: no pm_label node in the time picker; the hour was not flipped')
+ok2=[n for n in ui() if n.get('resource-id')=='android:id/button1'];assert ok2,'no OK on the time picker'
+tap(ok2[0]);time.sleep(1)
+after_time=[n.get('text') for n in ui() if n.get('resource-id')==PKG+':id/edit_date'];print('after time',after_time)
+if pm:
+ assert after_time and 'م' in (after_time[0] or ''),'the PM choice never reached the sheet: %s'%after_time
+assert after_time and after_time[0]!=before,'date and time together did not change in the sheet'
+
 tap_id('btn_save_info');time.sleep(2.5);shot('date-4-dialog')
 print([ (n.get('resource-id'),n.get('text')) for n in ui() if 'permission' in (n.get('resource-id') or '') or 'button' in (n.get('resource-id') or '')])
 allow=[n for n in ui() if (n.get('resource-id') or '').endswith(('permission_allow_button','button1')) or n.get('text') in ('Allow','السماح','السماح للتطبيق')]
@@ -55,9 +77,24 @@ if allow:tap(allow[0])
 time.sleep(3);shot('date-5-after')
 log=adb('logcat','-d','-s','EditMedia:V')
 print('LOG',log)
-toasts=adb('logcat','-d')
-saved=bool(re.search('تم الحفظ',toasts)) 
 os.makedirs('screenshots',exist_ok=True);open('screenshots/date-logcat.txt','w').write(log)
+assert 'did not pick up' not in log,'MediaStore refused the new date/time: '+log
+
+# Fresh read: restart the app and open the photo through search, so the value
+# comes back from MediaStore and not from the app's own cache.
+shell('am','force-stop',PKG)
+shell('am','start','-W','-n',PKG+'/.ui.main.MainActivity');time.sleep(4)
+tap_id('btn_search_main');time.sleep(1)
+tap_id('search_input');shell('input','text','Datetest');time.sleep(2.5)
+th=[n for n in ui() if n.get('resource-id')==PKG+':id/thumb']
+assert th,'search found no photo after the restart'
+tap(th[0]);time.sleep(2.5)
+tap_id('btn_more');time.sleep(1);tap_text('معلومات');time.sleep(1.5)
+fresh=[n.get('text') for n in ui() if n.get('resource-id')==PKG+':id/edit_date']
+print('date after restart',fresh)
+shot('date-6-relaunch')
+assert fresh and fresh[0]==after_time[0],'the photo came back with a different time after a restart: %s vs %s'%(fresh,after_time)
+print('PASS date and time edit survives a restart')
 if 'EditMedia' in log and ('failed' in log or 'matched' in log):fail('update failed, see log')
 # reopen to confirm persistence
 shell('am','force-stop',PKG);shell('am','start','-W','-n',PKG+'/.ui.main.MainActivity');time.sleep(4)

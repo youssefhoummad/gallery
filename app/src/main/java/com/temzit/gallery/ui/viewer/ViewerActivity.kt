@@ -224,7 +224,12 @@ class ViewerActivity : AppCompatActivity() {
         }
         findViewById<com.google.android.material.button.MaterialButton>(R.id.btn_save_info)
             .setOnClickListener { saveInfo() }
-        findViewById<TextView>(R.id.edit_date).setOnClickListener { pickSheetDate() }
+        // Tapping the date/time line edits it directly (the pencil stays as the switch
+        // for the name field and the save button).
+        findViewById<TextView>(R.id.edit_date).setOnClickListener {
+            if (!sheetEditMode) setSheetEditMode(true)
+            pickSheetDate()
+        }
         findViewById<View>(R.id.sheet_scrim).setOnClickListener { closeInfoSheet() }
         findViewById<ImageButton>(R.id.btn_edit_info).setOnClickListener {
             setSheetEditMode(!sheetEditMode)
@@ -279,14 +284,83 @@ class ViewerActivity : AppCompatActivity() {
     private fun setWallpaper() {
         val item = currentItem() ?: return
         try {
-            // The dedicated wallpaper cropper; throws when no cropper exists on the device.
+            // The dedicated wallpaper cropper; throws when the device has none (MIUI).
             val intent = android.app.WallpaperManager.getInstance(this)
                 .getCropAndSetWallpaperIntent(item.uri)
             intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             startActivity(intent)
-        } catch (e: Exception) {
-            toast(getString(R.string.wallpaper_unsupported))
+            return
+        } catch (_: Exception) {
+            // No system cropper on this device: set the wallpaper from here instead.
         }
+        if (item.type == MediaType.VIDEO) {
+            toast(getString(R.string.wallpaper_failed))
+            return
+        }
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.set_wallpaper)
+            .setItems(arrayOf(
+                getString(R.string.wallpaper_home),
+                getString(R.string.wallpaper_lock),
+                getString(R.string.wallpaper_both)
+            )) { _, which ->
+                val flags = when (which) {
+                    0 -> android.app.WallpaperManager.FLAG_SYSTEM
+                    1 -> android.app.WallpaperManager.FLAG_LOCK
+                    else -> android.app.WallpaperManager.FLAG_SYSTEM or android.app.WallpaperManager.FLAG_LOCK
+                }
+                applyWallpaper(item, flags)
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    /** Sets the wallpaper ourselves; needs only the SET_WALLPAPER permission. */
+    private fun applyWallpaper(item: com.temzit.gallery.data.media.MediaItem, flags: Int) {
+        lifecycleScope.launch {
+            val ok = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                var bmp: android.graphics.Bitmap? = null
+                try {
+                    val decoded = decodeWallpaper(item.uri, 2560) ?: return@withContext false
+                    bmp = decoded
+                    val wm = android.app.WallpaperManager.getInstance(this@ViewerActivity)
+                    wm.setBitmap(decoded, null, true, flags)
+                    true
+                } catch (e: Exception) {
+                    android.util.Log.w("Wallpaper", "setBitmap failed", e)
+                    false
+                } finally {
+                    try { bmp?.recycle() } catch (_: Exception) { }
+                }
+            }
+            toast(getString(if (ok) R.string.wallpaper_set else R.string.wallpaper_failed))
+        }
+    }
+
+    /** Decodes downscaled and upright, so a 12 MP photo cannot exhaust the heap. */
+    private fun decodeWallpaper(uri: android.net.Uri, maxDim: Int): android.graphics.Bitmap? {
+        val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, bounds) }
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        var sample = 1
+        while (bounds.outWidth / (sample * 2) >= maxDim || bounds.outHeight / (sample * 2) >= maxDim) sample *= 2
+        val opts = android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }
+        val raw = contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, opts) }
+            ?: return null
+        val deg = try {
+            val exif = contentResolver.openInputStream(uri)?.use { androidx.exifinterface.media.ExifInterface(it) }
+            when (exif?.getAttributeInt(androidx.exifinterface.media.ExifInterface.TAG_ORIENTATION, 1)) {
+                androidx.exifinterface.media.ExifInterface.ORIENTATION_ROTATE_90 -> 90
+                androidx.exifinterface.media.ExifInterface.ORIENTATION_ROTATE_180 -> 180
+                androidx.exifinterface.media.ExifInterface.ORIENTATION_ROTATE_270 -> 270
+                else -> 0
+            }
+        } catch (_: Exception) { 0 }
+        if (deg == 0) return raw
+        val m = android.graphics.Matrix().apply { postRotate(deg.toFloat()) }
+        val out = android.graphics.Bitmap.createBitmap(raw, 0, 0, raw.width, raw.height, m, true)
+        if (out !== raw) raw.recycle()
+        return out
     }
 
     private fun updateTitle() {
@@ -541,10 +615,30 @@ class ViewerActivity : AppCompatActivity() {
             pickerCtx,
             { _, year, month, day ->
                 cal.set(year, month, day)
+                pickSheetTime(cal)
+            },
+            cal.get(Calendar.YEAR), cal.get(Calendar.MONTH), cal.get(Calendar.DAY_OF_MONTH)
+        ).show() } finally { java.util.Locale.setDefault(prevDefault) }
+    }
+
+    /** Second half of the edit: the time of day, so "الوقت" is really editable. */
+    private fun pickSheetTime(cal: Calendar) {
+        val latin = java.util.Locale.Builder().setLocale(resources.configuration.locales[0])
+            .setUnicodeLocaleKeyword("nu", "latn").build()
+        val pickerCtx = android.view.ContextThemeWrapper(this, R.style.Theme_Almaared).also {
+            it.applyOverrideConfiguration(android.content.res.Configuration(resources.configuration).apply { setLocale(latin) })
+        }
+        val prevDefault = java.util.Locale.getDefault()
+        java.util.Locale.setDefault(latin)
+        try { android.app.TimePickerDialog(
+            pickerCtx,
+            { _, hour, minute ->
+                cal.set(Calendar.HOUR_OF_DAY, hour)
+                cal.set(Calendar.MINUTE, minute)
                 sheetDate = cal.timeInMillis
                 findViewById<TextView>(R.id.edit_date).text = formatDateTime(sheetDate)
             },
-            cal.get(Calendar.YEAR), cal.get(Calendar.MONTH), cal.get(Calendar.DAY_OF_MONTH)
+            cal.get(Calendar.HOUR_OF_DAY), cal.get(Calendar.MINUTE), false
         ).show() } finally { java.util.Locale.setDefault(prevDefault) }
     }
 
@@ -563,6 +657,10 @@ class ViewerActivity : AppCompatActivity() {
         }
         val nameChanged = newName != null && newName != origName
         val newDate = if (sheetDate != item.dateTaken) sheetDate else null
+        if (newDate != null && item.type == MediaType.VIDEO) {
+            toast(getString(R.string.time_video_unsupported))
+            return
+        }
         if (!nameChanged && newDate == null) {
             closeInfoSheet()
             return

@@ -610,7 +610,7 @@ class MediaStoreSource @Inject constructor(
      */
     private fun applyDateTaken(uri: Uri, millis: Long): Boolean {
         val mime = resolver.getType(uri)
-        if (mime == "image/jpeg") {
+        if (mime != null && mime.startsWith("image/")) {
             try {
                 resolver.openFileDescriptor(uri, "rw")?.use { pfd ->
                     val exif = androidx.exifinterface.media.ExifInterface(pfd.fileDescriptor)

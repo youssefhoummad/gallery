@@ -15,6 +15,14 @@
     <string name="cancel">إلغاء</string>
     <string name="rotate">تدوير</string>
     <string name="crop">قص</string>
+    <string name="adjust">ضبط</string>
+    <string name="adjust_brightness">السطوع</string>
+    <string name="adjust_exposure">الإضاءة</string>
+    <string name="adjust_contrast">التباين</string>
+    <string name="adjust_saturation">التشبع</string>
+    <string name="adjust_hue">درجة اللون</string>
+    <string name="adjust_shadows">الظلال</string>
+    <string name="adjust_reset">إعادة الضبط</string>
     <string name="save">حفظ</string>
     <string name="edit_saved">تم الحفظ</string>
     <string name="delete_confirm_title">حذف العناصر</string>
@@ -124,6 +132,12 @@
     <string name="favorites_label">المفضلة فقط</string>
     <string name="set_wallpaper">تعيين كخلفية</string>
     <string name="wallpaper_unsupported">لا يوجد تطبيق لتعيين الخلفية</string>
+    <string name="wallpaper_home">الشاشة الرئيسية</string>
+    <string name="wallpaper_lock">شاشة القفل</string>
+    <string name="wallpaper_both">الاثنان</string>
+    <string name="wallpaper_set">تم تعيين الخلفية</string>
+    <string name="wallpaper_failed">تعذر تعيين الخلفية</string>
+    <string name="time_video_unsupported">لا يمكن تعديل وقت الفيديو</string>
     <string name="action_more">المزيد</string>
     <string name="folder_pinned_desc">مثبّت: %1$s</string>
     <string name="settings_diagnostics">تشخيص</string>
