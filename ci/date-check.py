@@ -63,14 +63,19 @@ assert any(i.endswith(('am_label','pm_label','time_header','radial_picker')) for
 assert not re.search('[\u0660-\u0669\u06f0-\u06f9]',txt),'time picker shows non-Western digits'
 assert re.search('[0-9]',txt),'time picker shows no digits'
 shot('date-3c-time')
-pm=[n for n in dlg if (n.get('resource-id') or '').endswith('pm_label')]
-if pm: tap(pm[0]);time.sleep(1);shot('date-3d-time-pm')
-else: print('WARNING: no pm_label node in the time picker; the hour was not flipped')
+# Flip AM/PM to whichever half is not set right now: the photo may already be PM.
+was_pm=bool(time_before and 'م' in (time_before[0] or ''))
+target='am_label' if was_pm else 'pm_label'
+flip=[n for n in dlg if (n.get('resource-id') or '').endswith(target)]
+if flip: tap(flip[0]);time.sleep(1);shot('date-3d-time-pm')
+else: print('WARNING: no %s node in the time picker; the hour was not flipped'%target)
+pm=flip
 ok2=[n for n in ui() if n.get('resource-id')=='android:id/button1'];assert ok2,'no OK on the time picker'
 tap(ok2[0]);time.sleep(1)
 after_time=[n.get('text') for n in ui() if n.get('resource-id')==PKG+':id/edit_time'];print('after time',after_time)
 if pm:
- assert after_time and 'م' in (after_time[0] or ''),'the PM choice never reached the sheet: %s'%after_time
+ expect='ص' if was_pm else 'م'
+ assert after_time and expect in (after_time[0] or ''),'the AM/PM choice never reached the sheet: %s (wanted %s)'%(after_time,expect)
 assert after_time and after_time[0]!=time_before[0],'the time did not change'
 after_date2=[n.get('text') for n in ui() if n.get('resource-id')==PKG+':id/edit_date']
 assert after_date2==after_pick,'the time dialog changed the date as well: %s vs %s'%(after_date2,after_pick)
