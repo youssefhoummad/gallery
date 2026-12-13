@@ -19,6 +19,7 @@ def shot(name):
 def launch():
  shell('input','keyevent','4');shell('input','keyevent','3')
  shell('am','start','-W','-n',PKG+'/.ui.main.MainActivity');time.sleep(3)
+def back():shell('input','keyevent','4');time.sleep(1.5)
 def fail(msg):
  os.makedirs('screenshots',exist_ok=True)
  open('screenshots/people-logcat.txt','w').write(adb('logcat','-d','-s','FaceScanner:V','AndroidRuntime:E','System.err:V','ORT:V','onnxruntime:V','DEBUG:V'))
@@ -79,7 +80,6 @@ back();time.sleep(1)
 t=T['ar']
 def groups():
  return [(n,int(m.group(1))) for n in ui() for m in [re.match(t['pat'],n.get('text') or '')] if m]
-def back():shell('input','keyevent','4');time.sleep(1.5)
 def longpress(n):
  x,y=center(n);shell('input','swipe',str(x),str(y),str(x),str(y),'900');time.sleep(1.5)
 launch()

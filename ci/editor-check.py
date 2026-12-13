@@ -67,26 +67,51 @@ for rid in ('slider_brightness','slider_exposure','slider_contrast','slider_satu
  if not has_id(rid):fail('adjustment slider missing: '+rid)
 if not has_id('btn_adjust_reset'):fail('no reset button in the adjustment panel')
 
-# Drag brightness from the centre to near the right edge (about +80).
-ns=[n for n in ui() if n.get('resource-id')==PKG+':id/slider_brightness']
-x1,y1,x2,y2=map(int,re.findall(r'\d+',ns[0].get('bounds')))
-cy=(y1+y2)//2
-shell('input','swipe',str((x1+x2)//2),str(cy),str(x2-6),str(cy),'500')
-time.sleep(1.5)
+from PIL import Image as I, ImageStat
+def image_box():
+    ns=[n for n in ui() if n.get('resource-id')==PKG+':id/image']
+    if not ns:fail('no image view in the editor')
+    x1,y1,x2,y2=map(int,re.findall(r'\d+',ns[0].get('bounds')))
+    return (x1,y1,x2,y2)
+def mean_of(path,box):
+    return ImageStat.Stat(I.open(path).convert('L').crop(box)).mean[0]
+def slider_bounds():
+    ns=[n for n in ui() if n.get('resource-id')==PKG+':id/slider_brightness']
+    if not ns:fail('brightness slider disappeared')
+    return list(map(int,re.findall(r'\d+',ns[0].get('bounds'))))
+def drag(to_right):
+    x1,y1,x2,y2=slider_bounds();cy=(y1+y2)//2
+    end=x2-6 if to_right else x1+6
+    shell('input','swipe',str((x1+x2)//2),str(cy),str(end),str(cy),'500')
+    time.sleep(1.5)
+
+box=image_box()
+base_shot='screenshots/edit-2-panel.png'
+m0=mean_of(base_shot,box)
+print('preview before %.1f'%m0)
+# The app is RTL, so the slider's low end is on the right: drag left to brighten.
+drag(False)
 shot('edit-3-brightness')
+m1=mean_of('screenshots/edit-3-brightness.png',box)
+print('preview after dragging left %.1f'%m1)
+if m1<=m0+4:
+    drag(True)
+    shot('edit-3b-brightness-right')
+    m2=mean_of('screenshots/edit-3b-brightness-right.png',box)
+    print('preview after dragging right %.1f'%m2)
+    if m2<=m0+4:fail('the live preview did not brighten in either direction (%.1f -> %.1f / %.1f)'%(m0,m1,m2))
 
 tap_text('حفظ');time.sleep(5)
 shot('edit-4-saved')
 listing=shell('ls','/sdcard/DCIM/Camera')
 print('folder',listing)
-made=[f for f in listing.split() if f.startswith('edited_')]
+made=sorted([f for f in listing.split() if f.startswith('edited_')])
 if not made:fail('no edited_*.jpg was written: '+listing)
 
 adb('pull','/sdcard/DCIM/Camera/EditTest.jpg','/tmp/orig.jpg')
-adb('pull','/sdcard/DCIM/Camera/'+made[0],'/tmp/edited.jpg')
-from PIL import Image as I, ImageStat
-o=I.open('/tmp/orig.jpg').convert('L');e=I.open('/tmp/edited.jpg').convert('L')
-mo=ImageStat.Stat(o).mean[0];me=ImageStat.Stat(e).mean[0]
-print('mean luminance original %.1f edited %.1f'%(mo,me))
+adb('pull','/sdcard/DCIM/Camera/'+made[-1],'/tmp/edited.jpg')
+mo=ImageStat.Stat(I.open('/tmp/orig.jpg').convert('L')).mean[0]
+me=ImageStat.Stat(I.open('/tmp/edited.jpg').convert('L')).mean[0]
+print('mean luminance original %.1f saved %.1f'%(mo,me))
 if me<mo+8:fail('the saved copy is not brighter than the original (%.1f vs %.1f)'%(me,mo))
-print('PASS brightness adjustment reached the saved file')
+print('PASS brightness adjustment reached the preview and the saved file')

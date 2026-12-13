@@ -90,8 +90,14 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: |
-            python3 ci/emulator-check.py
-            if [ "$DEVICE_MODE" = phone ]; then python3 ci/people-check.py; python3 ci/date-check.py; python3 ci/settings-check.py; python3 ci/features63-check.py; python3 ci/wallpaper-check.py; python3 ci/editor-check.py; fi
+            rc=0
+            python3 ci/emulator-check.py || rc=1
+            if [ "$DEVICE_MODE" = phone ]; then
+              for s in people-check date-check settings-check features63-check wallpaper-check editor-check; do
+                python3 ci/$s.py || rc=1
+              done
+            fi
+            exit $rc
       - uses: actions/upload-artifact@v4
         if: always()
         with:
