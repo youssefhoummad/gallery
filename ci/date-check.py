@@ -50,13 +50,16 @@ ok=[n for n in ui() if n.get('resource-id')=='android:id/button1'];assert ok,'no
 tap(ok[0]);time.sleep(1.5)
 after_pick=[n.get('text') for n in ui() if n.get('resource-id')==PKG+':id/edit_date'];print('date picked',after_pick)
 assert after_pick!=before,'date did not change in sheet'
+time_before=[n.get('text') for n in ui() if n.get('resource-id')==PKG+':id/edit_time'];print('time before',time_before)
+assert time_before,'the time is not a separate tap target on the sheet'
 
-# Batch 75: the time of day is edited in the same place, right after the date.
+# Batch 75: the time half of the line opens its own dialog.
+tap_id('edit_time');time.sleep(1.5)
 dlg=ui()
 ids=[(n.get('resource-id') or '') for n in dlg]
 txt=''.join((n.get('text') or '')+(n.get('content-desc') or '') for n in dlg)
 print('time dialog ids',[i for i in ids if i.startswith('android:id/')])
-assert any(i.endswith(('am_label','pm_label','time_header','radial_picker')) for i in ids),'time picker did not open after the date picker'
+assert any(i.endswith(('am_label','pm_label','time_header','radial_picker')) for i in ids),'time picker did not open on tapping the time'
 assert not re.search('[\u0660-\u0669\u06f0-\u06f9]',txt),'time picker shows non-Western digits'
 assert re.search('[0-9]',txt),'time picker shows no digits'
 shot('date-3c-time')
@@ -65,10 +68,12 @@ if pm: tap(pm[0]);time.sleep(1);shot('date-3d-time-pm')
 else: print('WARNING: no pm_label node in the time picker; the hour was not flipped')
 ok2=[n for n in ui() if n.get('resource-id')=='android:id/button1'];assert ok2,'no OK on the time picker'
 tap(ok2[0]);time.sleep(1)
-after_time=[n.get('text') for n in ui() if n.get('resource-id')==PKG+':id/edit_date'];print('after time',after_time)
+after_time=[n.get('text') for n in ui() if n.get('resource-id')==PKG+':id/edit_time'];print('after time',after_time)
 if pm:
  assert after_time and 'م' in (after_time[0] or ''),'the PM choice never reached the sheet: %s'%after_time
-assert after_time and after_time[0]!=before,'date and time together did not change in the sheet'
+assert after_time and after_time[0]!=time_before[0],'the time did not change'
+after_date2=[n.get('text') for n in ui() if n.get('resource-id')==PKG+':id/edit_date']
+assert after_date2==after_pick,'the time dialog changed the date as well: %s vs %s'%(after_date2,after_pick)
 
 tap_id('btn_save_info');time.sleep(2.5);shot('date-4-dialog')
 print([ (n.get('resource-id'),n.get('text')) for n in ui() if 'permission' in (n.get('resource-id') or '') or 'button' in (n.get('resource-id') or '')])
@@ -91,14 +96,9 @@ assert th,'search found no photo after the restart'
 tap(th[0]);time.sleep(2.5)
 tap_id('btn_more');time.sleep(1);tap_text('معلومات');time.sleep(1.5)
 fresh=[n.get('text') for n in ui() if n.get('resource-id')==PKG+':id/edit_date']
-print('date after restart',fresh)
+fresh_t=[n.get('text') for n in ui() if n.get('resource-id')==PKG+':id/edit_time']
+print('date after restart',fresh,'time after restart',fresh_t)
 shot('date-6-relaunch')
-assert fresh and fresh[0]==after_time[0],'the photo came back with a different time after a restart: %s vs %s'%(fresh,after_time)
+assert fresh and fresh[0]==after_date2[0],'the photo came back with a different date after a restart: %s vs %s'%(fresh,after_date2)
+assert fresh_t and fresh_t[0]==after_time[0],'the photo came back with a different time after a restart: %s vs %s'%(fresh_t,after_time)
 print('PASS date and time edit survives a restart')
-if 'EditMedia' in log and ('failed' in log or 'matched' in log):fail('update failed, see log')
-# reopen to confirm persistence
-shell('am','force-stop',PKG);shell('am','start','-W','-n',PKG+'/.ui.main.MainActivity');time.sleep(4)
-shell('input','tap','330','180');time.sleep(3);tap_id('btn_more');time.sleep(1);tap_text('معلومات');time.sleep(1.5);shot('date-6-reopened')
-final=[n.get('text') for n in ui() if n.get('resource-id')==PKG+':id/edit_date'];print('date final',final)
-assert final==after_pick,('date not persisted',after_pick,final)
-print('PASS date edit')

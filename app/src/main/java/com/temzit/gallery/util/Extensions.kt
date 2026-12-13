@@ -45,6 +45,14 @@ fun formatDay(ms: Long, locale: Locale = appLocale()): String {
 fun formatDateTime(ms: Long, locale: Locale = appLocale()): String =
     SimpleDateFormat(if (locale.language == "ar") "d MMMM yyyy، h:mm a" else "d MMMM yyyy, h:mm a", locale).format(Date(ms)).toWesternDigits()
 
+/** The date half of the info sheet line; tapped to edit the date on its own. */
+fun formatDateOnly(ms: Long, locale: Locale = appLocale()): String =
+    SimpleDateFormat("d MMMM yyyy", locale).format(Date(ms)).toWesternDigits()
+
+/** The time half of the info sheet line; tapped to edit the time on its own. */
+fun formatTimeOnly(ms: Long, locale: Locale = appLocale()): String =
+    SimpleDateFormat("h:mm a", locale).format(Date(ms)).toWesternDigits()
+
 fun formatSize(bytes: Long, locale: Locale = appLocale()): String {
     val units = if (locale.language == "ar") arrayOf("ب", "ك.ب", "م.ب", "ج.ب") else arrayOf("B", "KB", "MB", "GB")
     var v = bytes.coerceAtLeast(0).toDouble()

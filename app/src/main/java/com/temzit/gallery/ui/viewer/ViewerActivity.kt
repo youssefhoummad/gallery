@@ -29,7 +29,9 @@ import com.temzit.gallery.data.media.MediaType
 import com.temzit.gallery.ui.editor.EditorActivity
 import com.temzit.gallery.util.applyTopInset
 import com.temzit.gallery.util.ShareHelper
+import com.temzit.gallery.util.formatDateOnly
 import com.temzit.gallery.util.formatDateTime
+import com.temzit.gallery.util.formatTimeOnly
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.updatePadding
@@ -224,11 +226,15 @@ class ViewerActivity : AppCompatActivity() {
         }
         findViewById<com.google.android.material.button.MaterialButton>(R.id.btn_save_info)
             .setOnClickListener { saveInfo() }
-        // Tapping the date/time line edits it directly (the pencil stays as the switch
-        // for the name field and the save button).
+        // The line is two tap targets: the date part opens the date dialog, the time part
+        // opens the time dialog. Both are saved together by the same حفظ button.
         findViewById<TextView>(R.id.edit_date).setOnClickListener {
             if (!sheetEditMode) setSheetEditMode(true)
             pickSheetDate()
+        }
+        findViewById<TextView>(R.id.edit_time).setOnClickListener {
+            if (!sheetEditMode) setSheetEditMode(true)
+            pickSheetTime()
         }
         findViewById<View>(R.id.sheet_scrim).setOnClickListener { closeInfoSheet() }
         findViewById<ImageButton>(R.id.btn_edit_info).setOnClickListener {
@@ -447,6 +453,7 @@ class ViewerActivity : AppCompatActivity() {
         findViewById<View>(R.id.btn_save_info).visibility =
             if (enabled) View.VISIBLE else View.GONE
         findViewById<TextView>(R.id.edit_date).isClickable = enabled
+        findViewById<TextView>(R.id.edit_time).isClickable = enabled
         updatePeopleBadges()
         // The pencil only enables editing; the keyboard opens when the user
         // taps the name field itself.
@@ -496,7 +503,7 @@ class ViewerActivity : AppCompatActivity() {
     private fun fillSheet(item: com.temzit.gallery.data.media.MediaItem) {
         sheetDate = item.dateTaken
         findViewById<EditText>(R.id.edit_name).setText(item.displayName ?: "")
-        findViewById<TextView>(R.id.edit_date).text = formatDateTime(sheetDate)
+        showSheetDateTime()
         findViewById<TextView>(R.id.info_size).text = formatSize(item.size)
         findViewById<TextView>(R.id.info_dimensions).text =
             if (item.width > 0) "${item.width} × ${item.height}" else getString(R.string.unknown)
@@ -601,7 +608,7 @@ class ViewerActivity : AppCompatActivity() {
 
     private fun pickSheetDate() {
         if (!sheetEditMode) return
-        val item = currentItem() ?: return
+        currentItem() ?: return
         val cal = Calendar.getInstance().apply { timeInMillis = sheetDate }
         val latin = java.util.Locale.Builder().setLocale(resources.configuration.locales[0])
             .setUnicodeLocaleKeyword("nu", "latn").build()
@@ -615,14 +622,18 @@ class ViewerActivity : AppCompatActivity() {
             pickerCtx,
             { _, year, month, day ->
                 cal.set(year, month, day)
-                pickSheetTime(cal)
+                sheetDate = cal.timeInMillis
+                showSheetDateTime()
             },
             cal.get(Calendar.YEAR), cal.get(Calendar.MONTH), cal.get(Calendar.DAY_OF_MONTH)
         ).show() } finally { java.util.Locale.setDefault(prevDefault) }
     }
 
-    /** Second half of the edit: the time of day, so "الوقت" is really editable. */
-    private fun pickSheetTime(cal: Calendar) {
+    /** The time half of the line: its own dialog, the date is left alone. */
+    private fun pickSheetTime() {
+        if (!sheetEditMode) return
+        currentItem() ?: return
+        val cal = Calendar.getInstance().apply { timeInMillis = sheetDate }
         val latin = java.util.Locale.Builder().setLocale(resources.configuration.locales[0])
             .setUnicodeLocaleKeyword("nu", "latn").build()
         val pickerCtx = android.view.ContextThemeWrapper(this, R.style.Theme_Almaared).also {
@@ -636,10 +647,15 @@ class ViewerActivity : AppCompatActivity() {
                 cal.set(Calendar.HOUR_OF_DAY, hour)
                 cal.set(Calendar.MINUTE, minute)
                 sheetDate = cal.timeInMillis
-                findViewById<TextView>(R.id.edit_date).text = formatDateTime(sheetDate)
+                showSheetDateTime()
             },
             cal.get(Calendar.HOUR_OF_DAY), cal.get(Calendar.MINUTE), false
         ).show() } finally { java.util.Locale.setDefault(prevDefault) }
+    }
+
+    private fun showSheetDateTime() {
+        findViewById<TextView>(R.id.edit_date).text = formatDateOnly(sheetDate)
+        findViewById<TextView>(R.id.edit_time).text = formatTimeOnly(sheetDate)
     }
 
     private fun saveInfo() {
