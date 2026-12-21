@@ -13,8 +13,8 @@ android {
         applicationId "com.temzit.gallery"
         minSdk 24
         targetSdk 35
-        versionCode 76
-        versionName "1.75"
+        versionCode 77
+        versionName "1.76"
         resConfigs "ar", "en"
         ndk { abiFilters "arm64-v8a", "armeabi-v7a", "x86_64" }
     }

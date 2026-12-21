@@ -15,6 +15,10 @@ def tap_id(rid):
  ns=[n for n in ui() if n.get('resource-id')==PKG+':id/'+rid];assert ns,'Missing id '+rid;tap(ns[0])
 def has_text(label):return any(n.get('text')==label for n in ui())
 def has_id(rid):return any(n.get('resource-id')==PKG+':id/'+rid for n in ui())
+def bounds(rid):
+ ns=[n for n in ui() if n.get('resource-id')==PKG+':id/'+rid]
+ if not ns:fail('missing view '+rid)
+ return list(map(int,re.findall(r'\d+',ns[0].get('bounds'))))
 def shot(name):
  os.makedirs('screenshots',exist_ok=True)
  with open('screenshots/'+name+'.png','wb') as f:subprocess.run(['adb','exec-out','screencap','-p'],stdout=f,check=True)
@@ -26,14 +30,19 @@ def launch():
  shell('input','keyevent','4');shell('input','keyevent','3')
  shell('am','start','-W','-n',PKG+'/.ui.main.MainActivity');time.sleep(3)
 
-from PIL import Image
-# A mid-grey gradient: a brightness change is measurable, a crop or rotate is not needed.
-img=Image.new('RGB',(900,1200))
-px=img.load()
+from PIL import Image as I, ImageStat
+def mean_of(path,box):
+    return ImageStat.Stat(I.open(path).convert('L').crop(box)).mean[0]
+def sat_of(path,box):
+    im=I.open(path).convert('RGB').crop(box).resize((60,60))
+    px=list(im.getdata());return sum(max(p)-min(p) for p in px)/len(px)
+
+# A coloured gradient, so saturation changes are measurable as well as brightness.
+img=I.new('RGB',(900,1200)); px=img.load()
 for y in range(1200):
     for x in range(900):
-        v=70+int(60*x/900)
-        px[x,y]=(v,v,v)
+        f=x/899.0
+        px[x,y]=(int(230-190*f), int(120-30*f), int(40+190*f))
 img.save('/tmp/e.jpg',quality=92)
 
 shell('wm','density','160');shell('wm','size','393x851');time.sleep(2)
@@ -57,52 +66,51 @@ tap(ns[0]);time.sleep(2.5)
 tap_id('btn_more');time.sleep(1)
 tap_text('تحرير');time.sleep(4)
 shot('edit-1-page')
-if not has_id('btn_rotate'):fail('the editor did not open')
+if not has_id('btn_done'):fail('the editor did not open')
+for rid in ('tab_adjust','tab_crop','tab_rotate','tab_filters'):
+    if not has_id(rid):fail('tool tab missing at the bottom: '+rid)
+for lab in ('السطوع','الإضاءة','التباين','التشبع','درجة اللون','الظلال'):
+    if not has_text(lab):fail('adjustment chip missing: '+lab)
 
-# The adjustment panel: six sliders, opened from the new button.
-if has_id('slider_brightness'):fail('the adjustment panel is open before the button was tapped')
-tap_text('ضبط');time.sleep(1.5)
-shot('edit-2-panel')
-for rid in ('slider_brightness','slider_exposure','slider_contrast','slider_saturation','slider_hue','slider_shadows'):
- if not has_id(rid):fail('adjustment slider missing: '+rid)
-if not has_id('btn_adjust_reset'):fail('no reset button in the adjustment panel')
+box=tuple(bounds('image'))
+m0=mean_of('screenshots/edit-1-page.png',box);s0=sat_of('screenshots/edit-1-page.png',box)
+print('preview before  luminance %.1f saturation %.1f'%(m0,s0))
 
-from PIL import Image as I, ImageStat
-def image_box():
-    ns=[n for n in ui() if n.get('resource-id')==PKG+':id/image']
-    if not ns:fail('no image view in the editor')
-    x1,y1,x2,y2=map(int,re.findall(r'\d+',ns[0].get('bounds')))
-    return (x1,y1,x2,y2)
-def mean_of(path,box):
-    return ImageStat.Stat(I.open(path).convert('L').crop(box)).mean[0]
-def slider_bounds():
-    ns=[n for n in ui() if n.get('resource-id')==PKG+':id/slider_brightness']
-    if not ns:fail('brightness slider disappeared')
-    return list(map(int,re.findall(r'\d+',ns[0].get('bounds'))))
-def drag(to_right):
-    x1,y1,x2,y2=slider_bounds();cy=(y1+y2)//2
-    end=x2-6 if to_right else x1+6
-    shell('input','swipe',str((x1+x2)//2),str(cy),str(end),str(cy),'500')
-    time.sleep(1.5)
+# The tick slider runs left to right: drag towards the right edge to raise the value.
+x1,y1,x2,y2=bounds('ruler');cy=(y1+y2)//2
+shell('input','swipe',str((x1+x2)//2),str(cy),str(x2-4),str(cy),'600')
+time.sleep(1.5)
+shot('edit-2-brightness')
+m1=mean_of('screenshots/edit-2-brightness.png',box)
+print('after brightness luminance %.1f'%m1)
+if m1<=m0+4:fail('the preview did not brighten with the slider (%.1f -> %.1f)'%(m0,m1))
 
-box=image_box()
-base_shot='screenshots/edit-2-panel.png'
-m0=mean_of(base_shot,box)
-print('preview before %.1f'%m0)
-# The app is RTL, so the slider's low end is on the right: drag left to brighten.
-drag(False)
-shot('edit-3-brightness')
-m1=mean_of('screenshots/edit-3-brightness.png',box)
-print('preview after dragging left %.1f'%m1)
-if m1<=m0+4:
-    drag(True)
-    shot('edit-3b-brightness-right')
-    m2=mean_of('screenshots/edit-3b-brightness-right.png',box)
-    print('preview after dragging right %.1f'%m2)
-    if m2<=m0+4:fail('the live preview did not brighten in either direction (%.1f -> %.1f / %.1f)'%(m0,m1,m2))
+tap_id('btn_undo');time.sleep(1.5);shot('edit-3-undo')
+m2=mean_of('screenshots/edit-3-undo.png',box)
+print('after undo      luminance %.1f'%m2)
+if abs(m2-m0)>3:fail('undo did not restore the photo (%.1f vs %.1f)'%(m2,m0))
+tap_id('btn_redo');time.sleep(1.5);shot('edit-4-redo')
+m3=mean_of('screenshots/edit-4-redo.png',box)
+print('after redo      luminance %.1f'%m3)
+if m3<=m0+4:fail('redo did not bring the change back (%.1f)'%m3)
 
-tap_text('حفظ');time.sleep(5)
-shot('edit-4-saved')
+# Filters tab: mono must remove the colour.
+tap_id('tab_filters');time.sleep(1.5);shot('edit-5-filters')
+for lab in ('بدون','حيوي','دافئ','بارد','أبيض وأسود','باهت'):
+    if not has_text(lab):fail('filter chip missing: '+lab)
+tap_text('أبيض وأسود');time.sleep(1.5);shot('edit-6-mono')
+s1=sat_of('screenshots/edit-6-mono.png',box)
+print('after mono      saturation %.1f'%s1)
+if s1>8:fail('the mono filter did not remove the colour (saturation %.1f)'%s1)
+
+# Crop tab: the ratio chips, and a square crop that must show up in the saved file.
+tap_id('tab_crop');time.sleep(1.5);shot('edit-7-crop')
+for lab in ('حر','1:1','4:3','3:4','16:9'):
+    if not has_text(lab):fail('aspect chip missing: '+lab)
+tap_text('1:1');time.sleep(1.5);shot('edit-8-square')
+
+tap_id('btn_done');time.sleep(6)
+shot('edit-9-saved')
 listing=shell('ls','/sdcard/DCIM/Camera')
 print('folder',listing)
 made=sorted([f for f in listing.split() if f.startswith('edited_')])
@@ -110,8 +118,15 @@ if not made:fail('no edited_*.jpg was written: '+listing)
 
 adb('pull','/sdcard/DCIM/Camera/EditTest.jpg','/tmp/orig.jpg')
 adb('pull','/sdcard/DCIM/Camera/'+made[-1],'/tmp/edited.jpg')
-mo=ImageStat.Stat(I.open('/tmp/orig.jpg').convert('L')).mean[0]
-me=ImageStat.Stat(I.open('/tmp/edited.jpg').convert('L')).mean[0]
-print('mean luminance original %.1f saved %.1f'%(mo,me))
-if me<mo+8:fail('the saved copy is not brighter than the original (%.1f vs %.1f)'%(me,mo))
-print('PASS brightness adjustment reached the preview and the saved file')
+o=I.open('/tmp/orig.jpg');e=I.open('/tmp/edited.jpg')
+mo=ImageStat.Stat(o.convert('L')).mean[0];me=ImageStat.Stat(e.convert('L')).mean[0]
+print('saved %dx%d, luminance original %.1f saved %.1f'%(e.size[0],e.size[1],mo,me))
+if me<mo+4:fail('the saved copy is not brighter than the original (%.1f vs %.1f)'%(me,mo))
+ratio=e.size[0]/e.size[1]
+print('saved aspect %.3f'%ratio)
+if abs(ratio-1.0)>0.06:fail('the 1:1 crop did not reach the saved file (aspect %.2f)'%ratio)
+small=e.convert('RGB').resize((60,60));px=list(small.getdata())
+saved_sat=sum(max(p)-min(p) for p in px)/len(px)
+print('saved saturation %.1f'%saved_sat)
+if saved_sat>8:fail('the mono filter did not reach the saved file (saturation %.1f)'%saved_sat)
+print('PASS editor: tabs, slider, undo/redo, filters and crop all reach the saved file')

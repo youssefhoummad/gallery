@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item name="tab_adjust" type="id" />
+    <item name="tab_crop" type="id" />
+    <item name="tab_rotate" type="id" />
+    <item name="tab_filters" type="id" />
+</resources>

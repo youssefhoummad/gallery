@@ -1,6 +1,7 @@
 package com.temzit.gallery.ui.editor
 
 import android.content.ContentValues
+import android.content.res.ColorStateList
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
@@ -9,20 +10,29 @@ import android.graphics.ColorMatrixColorFilter
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.RectF
+import android.graphics.Typeface
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.MediaStore
+import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
-import com.temzit.gallery.util.applyBottomInset
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.ImageButton
 import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.exifinterface.media.ExifInterface
 import androidx.lifecycle.lifecycleScope
+import com.google.android.material.color.MaterialColors
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.temzit.gallery.R
+import com.temzit.gallery.util.applyBottomInset
+import com.temzit.gallery.util.applyTopInset
 import com.temzit.gallery.util.toast
-import com.google.android.material.button.MaterialButton
-import com.google.android.material.slider.Slider
 import dagger.hilt.android.AndroidEntryPoint
 import java.io.IOException
 import kotlin.math.abs
@@ -34,20 +44,53 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+/**
+ * The edit page, laid out like the reference he sent: cancel/done at the top, undo and redo
+ * beside the tool name, the photo in the middle, the tool's round options over a tick-mark
+ * slider, and the tools themselves along the bottom with their icons.
+ */
 @AndroidEntryPoint
 class EditorActivity : AppCompatActivity() {
 
+    private enum class Tool { ADJUST, CROP, ROTATE, FILTERS }
+
     private var baseBitmap: Bitmap? = null
     private var rotation = 0
-    private var cropping = false
-
-    // Brightness, exposure, contrast, saturation, hue, shadows: each -100..100, 0 = untouched.
+    private var flipped = false
+    private var filterIndex = 0
+    private var filterStrength = 100f
     private val adjust = FloatArray(6)
-    private var previewJob: Job? = null
+    private var param = 0
+    private var tool = Tool.ADJUST
+    private var aspect: Float? = null
+    private var cropFrac = RectF(0f, 0f, 1f, 1f)
 
     private lateinit var image: ImageView
     private lateinit var cropView: CropView
+    private lateinit var ruler: RulerSlider
+    private lateinit var actionRow: LinearLayout
+    private lateinit var actionScroll: android.widget.HorizontalScrollView
+    private lateinit var tabBar: LinearLayout
+    private lateinit var title: TextView
+    private lateinit var paramLabel: TextView
+    private lateinit var undoButton: ImageButton
+    private lateinit var redoButton: ImageButton
+
     private var sourceUri: Uri? = null
+    private var previewJob: Job? = null
+    private var draggingValue = false
+
+    private data class Snapshot(
+        val rotation: Int, val flipped: Boolean, val filter: Int, val strength: Float,
+        val adjust: FloatArray, val crop: RectF, val aspect: Float?
+    )
+    private val undoStack = ArrayDeque<Snapshot>()
+    private val redoStack = ArrayDeque<Snapshot>()
+
+    private val density get() = resources.displayMetrics.density
+    private val onSurface get() = MaterialColors.getColor(window.decorView, com.google.android.material.R.attr.colorOnSurface, 0xFF1B1B1F.toInt())
+    private val onSurfaceVariant get() = MaterialColors.getColor(window.decorView, com.google.android.material.R.attr.colorOnSurfaceVariant, 0xFF8E8E93.toInt())
+    private val accent get() = getColor(R.color.accent)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -55,94 +98,316 @@ class EditorActivity : AppCompatActivity() {
 
         image = findViewById(R.id.image)
         cropView = findViewById(R.id.crop_view)
-        findViewById<View>(R.id.bottom_bar).applyBottomInset()
+        ruler = findViewById(R.id.ruler)
+        actionRow = findViewById(R.id.action_row)
+        actionScroll = findViewById(R.id.action_scroll)
+        tabBar = findViewById(R.id.tab_bar)
+        title = findViewById(R.id.editor_title)
+        paramLabel = findViewById(R.id.edit_param)
+        undoButton = findViewById(R.id.btn_undo)
+        redoButton = findViewById(R.id.btn_redo)
+
+        findViewById<View>(R.id.top_bar).applyTopInset()
+        findViewById<View>(R.id.tab_bar).applyBottomInset()
 
         sourceUri = if (Build.VERSION.SDK_INT >= 33)
             intent.getParcelableExtra(EXTRA_URI, Uri::class.java)
         else @Suppress("DEPRECATION") intent.getParcelableExtra(EXTRA_URI)
-
         val uri = sourceUri ?: run { finish(); return }
 
         lifecycleScope.launch {
             val bmp = withContext(Dispatchers.IO) { decodeOriented(uri, 1600) }
             if (bmp == null) { toast(getString(R.string.save_failed)); finish(); return@launch }
             baseBitmap = bmp
-            rebuildPreview()
+            selectTool(Tool.ADJUST)
         }
 
-        findViewById<MaterialButton>(R.id.btn_rotate).setOnClickListener {
-            if (baseBitmap == null) return@setOnClickListener
-            rotation = (rotation + 90) % 360
-            rebuildPreview()
-            if (cropping) refreshCropRect()
+        findViewById<View>(R.id.btn_cancel).setOnClickListener { finish() }
+        findViewById<View>(R.id.btn_done).setOnClickListener { save() }
+        undoButton.setOnClickListener { undo() }
+        redoButton.setOnClickListener { redo() }
+        findViewById<View>(R.id.btn_compare).setOnTouchListener { _, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> { baseBitmap?.let { image.setImageBitmap(it) }; true }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> { rebuildPreview(); true }
+                else -> false
+            }
+        }
+        findViewById<View>(R.id.btn_editor_more).setOnClickListener {
+            MaterialAlertDialogBuilder(this)
+                .setItems(arrayOf(getString(R.string.adjust_reset))) { _, _ ->
+                    pushUndo()
+                    resetAll()
+                }
+                .show()
         }
 
-        findViewById<MaterialButton>(R.id.btn_crop).setOnClickListener {
-            if (baseBitmap == null) return@setOnClickListener
-            cropping = !cropping
-            cropView.visibility = if (cropping) View.VISIBLE else View.GONE
-            if (cropping) cropView.post { refreshCropRect() }
-        }
+        ruler.onStart = { if (!draggingValue) { draggingValue = true; pushUndo() } }
+        ruler.onStop = { draggingValue = false }
+        ruler.onValue = { v -> onRulerValue(v) }
 
-        findViewById<MaterialButton>(R.id.btn_adjust).setOnClickListener {
-            val panel = findViewById<View>(R.id.adjust_panel)
-            panel.visibility = if (panel.visibility == View.VISIBLE) View.GONE else View.VISIBLE
-        }
-
-        slider(R.id.slider_brightness, BRIGHTNESS)
-        slider(R.id.slider_exposure, EXPOSURE)
-        slider(R.id.slider_contrast, CONTRAST)
-        slider(R.id.slider_saturation, SATURATION)
-        slider(R.id.slider_hue, HUE)
-        slider(R.id.slider_shadows, SHADOWS)
-
-        findViewById<MaterialButton>(R.id.btn_adjust_reset).setOnClickListener {
-            for (id in intArrayOf(
-                R.id.slider_brightness, R.id.slider_exposure, R.id.slider_contrast,
-                R.id.slider_saturation, R.id.slider_hue, R.id.slider_shadows
-            )) findViewById<Slider>(id).value = 0f
-            rebuildPreview()
-        }
-
-        findViewById<MaterialButton>(R.id.btn_save).setOnClickListener { save() }
+        buildTabBar()
+        updateHistoryButtons()
     }
 
-    private fun slider(id: Int, index: Int) {
-        findViewById<Slider>(id).addOnChangeListener { _, value, _ ->
-            adjust[index] = value
-            schedulePreview()
+    // ---- tools -------------------------------------------------------------
+
+    private fun selectTool(t: Tool) {
+        tool = t
+        cropView.visibility = if (t == Tool.CROP) View.VISIBLE else View.GONE
+        if (t == Tool.CROP) {
+            cropView.post { refreshCropRect(keep = true) }
+        } else if (cropView.visibility == View.GONE) {
+            cropFrac = cropView.getCropFraction()
+        }
+        title.text = getString(
+            when (t) {
+                Tool.ADJUST -> R.string.editor_tool_adjust
+                Tool.CROP -> R.string.editor_tool_crop
+                Tool.ROTATE -> R.string.editor_tool_rotate
+                Tool.FILTERS -> R.string.editor_tool_filters
+            }
+        )
+        buildTabBar()
+        buildActionRow()
+        updateRuler()
+        rebuildPreview()
+    }
+
+    private fun updateRuler() {
+        when (tool) {
+            Tool.ADJUST -> {
+                ruler.visibility = View.VISIBLE
+                ruler.min = -100f
+                ruler.max = 100f
+                ruler.setValueSilently(adjust[param])
+                paramLabel.text = paramName(param)
+            }
+            Tool.FILTERS -> {
+                ruler.visibility = View.VISIBLE
+                ruler.min = 0f
+                ruler.max = 100f
+                ruler.setValueSilently(filterStrength)
+                paramLabel.text = getString(R.string.filter_strength)
+            }
+            Tool.CROP, Tool.ROTATE -> {
+                ruler.visibility = View.GONE
+                paramLabel.text = ""
+            }
         }
     }
 
-    /** The preview follows the sliders, but not on every single step. */
-    private fun schedulePreview() {
-        previewJob?.cancel()
-        previewJob = lifecycleScope.launch {
-            delay(90)
-            rebuildPreview()
+    private fun paramName(i: Int): String = getString(
+        when (i) {
+            0 -> R.string.adjust_brightness
+            1 -> R.string.adjust_exposure
+            2 -> R.string.adjust_contrast
+            3 -> R.string.adjust_saturation
+            4 -> R.string.adjust_hue
+            else -> R.string.adjust_shadows
+        }
+    )
+
+    private fun onRulerValue(v: Float) {
+        when (tool) {
+            Tool.ADJUST -> {
+                adjust[param] = v
+                paramLabel.text = "${paramName(param)}  ${signed(v)}"
+                schedulePreview()
+            }
+            Tool.FILTERS -> {
+                filterStrength = v
+                paramLabel.text = "${getString(R.string.filter_strength)}  ${v.roundToInt()}"
+                schedulePreview()
+            }
+            else -> Unit
         }
     }
 
-    private fun hasAdjust(): Boolean = adjust.any { abs(it) > 0.01f }
+    private fun signed(v: Float): String {
+        val n = v.roundToInt()
+        return when {
+            n > 0 -> "+$n"
+            else -> "$n"
+        }
+    }
 
-    private fun rebuildPreview() {
+    /** The round options above the slider; what they are depends on the tool. */
+    private fun buildActionRow() {
+        actionRow.removeAllViews()
+        when (tool) {
+            Tool.ADJUST -> {
+                for (i in 0 until 6) {
+                    actionRow.addView(chip(paramName(i), i == param) {
+                        param = i
+                        updateRuler()
+                        buildActionRow()
+                        paramLabel.text = "${paramName(i)}  ${signed(adjust[i])}"
+                    })
+                }
+            }
+            Tool.FILTERS -> {
+                for (i in FILTER_NAMES.indices) {
+                    actionRow.addView(chip(getString(FILTER_NAMES[i]), i == filterIndex) {
+                        pushUndo()
+                        filterIndex = i
+                        buildActionRow()
+                        updateRuler()
+                        rebuildPreview()
+                    })
+                }
+            }
+            Tool.CROP -> {
+                actionRow.addView(circleButton(R.drawable.ic_rotate_left, getString(R.string.rotate_left)) { rotateBy(-90) })
+                actionRow.addView(circleButton(R.drawable.ic_rotate_right, getString(R.string.rotate_right)) { rotateBy(90) })
+                actionRow.addView(circleButton(R.drawable.ic_flip, getString(R.string.flip)) { flipImage() })
+                actionRow.addView(divider())
+                for ((label, value) in ASPECTS) {
+                    actionRow.addView(chip(getString(label), aspect == value) {
+                        pushUndo()
+                        aspect = value
+                        cropView.setAspect(value)
+                        buildActionRow()
+                    })
+                }
+            }
+            Tool.ROTATE -> {
+                actionRow.addView(circleButton(R.drawable.ic_rotate_left, getString(R.string.rotate_left)) { rotateBy(-90) })
+                actionRow.addView(circleButton(R.drawable.ic_rotate_right, getString(R.string.rotate_right)) { rotateBy(90) })
+                actionRow.addView(circleButton(R.drawable.ic_flip, getString(R.string.flip)) { flipImage() })
+            }
+        }
+    }
+
+    private fun chip(label: String, selected: Boolean, onClick: () -> Unit): View {
+        val box = FrameLayout(this)
+        val size = (62 * density).toInt()
+        val lp = LinearLayout.LayoutParams(size, size)
+        lp.marginEnd = (10 * density).toInt()
+        box.layoutParams = lp
+        box.background = getDrawable(if (selected) R.drawable.bg_chip_selected else R.drawable.bg_chip)
+        val text = TextView(this).apply {
+            this.text = label
+            gravity = Gravity.CENTER
+            textSize = 11f
+            maxLines = 2
+            setTextColor(if (selected) 0xFFFFFFFF.toInt() else onSurfaceVariant)
+            setPadding((6 * density).toInt(), 0, (6 * density).toInt(), 0)
+        }
+        box.addView(text, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
+        box.isClickable = true
+        box.setOnClickListener { onClick() }
+        return box
+    }
+
+    private fun circleButton(icon: Int, description: String, onClick: () -> Unit): View {
+        val button = ImageButton(this)
+        val size = (52 * density).toInt()
+        val lp = LinearLayout.LayoutParams(size, size)
+        lp.marginEnd = (10 * density).toInt()
+        button.layoutParams = lp
+        button.setImageResource(icon)
+        button.imageTintList = ColorStateList.valueOf(onSurface)
+        button.background = getDrawable(R.drawable.bg_chip)
+        button.contentDescription = description
+        button.setOnClickListener { onClick() }
+        return button
+    }
+
+    private fun divider(): View {
+        val v = View(this)
+        val lp = LinearLayout.LayoutParams((1 * density).toInt(), (34 * density).toInt())
+        lp.marginEnd = (12 * density).toInt()
+        lp.gravity = Gravity.CENTER_VERTICAL
+        v.layoutParams = lp
+        v.setBackgroundColor(0x338E8E93)
+        return v
+    }
+
+    private fun buildTabBar() {
+        tabBar.removeAllViews()
+        val items = listOf(
+            Triple(Tool.ADJUST, R.drawable.ic_adjust_tool, R.string.editor_tool_adjust),
+            Triple(Tool.CROP, R.drawable.ic_crop_tool, R.string.editor_tool_crop),
+            Triple(Tool.ROTATE, R.drawable.ic_rotate_right, R.string.editor_tool_rotate),
+            Triple(Tool.FILTERS, R.drawable.ic_filter_tool, R.string.editor_tool_filters)
+        )
+        val ids = intArrayOf(R.id.tab_adjust, R.id.tab_crop, R.id.tab_rotate, R.id.tab_filters)
+        items.forEachIndexed { index, (t, icon, label) ->
+            val selected = t == tool
+            val column = LinearLayout(this).apply {
+                id = ids[index]
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                isClickable = true
+                setOnClickListener { selectTool(t) }
+            }
+            val holder = FrameLayout(this)
+            val holderSize = (44 * density).toInt()
+            column.addView(holder, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, holderSize))
+            if (selected) holder.background = getDrawable(R.drawable.bg_tab_circle)
+            val iconView = ImageView(this)
+            iconView.setImageResource(icon)
+            iconView.imageTintList = ColorStateList.valueOf(if (selected) 0xFFFFFFFF.toInt() else onSurfaceVariant)
+            val iconSize = (24 * density).toInt()
+            holder.addView(iconView, FrameLayout.LayoutParams(iconSize, iconSize, Gravity.CENTER))
+            val text = TextView(this).apply {
+                this.text = getString(label)
+                textSize = 11f
+                gravity = Gravity.CENTER
+                setTextColor(if (selected) accent else onSurfaceVariant)
+                if (selected) setTypeface(typeface, Typeface.BOLD)
+                setPadding(0, (3 * density).toInt(), 0, 0)
+            }
+            column.addView(text, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            tabBar.addView(column, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        }
+    }
+
+    // ---- edits -------------------------------------------------------------
+
+    private fun rotateBy(degrees: Int) {
+        pushUndo()
+        rotation = ((rotation + degrees) % 360 + 360) % 360
+        rebuildPreview()
+        if (tool == Tool.CROP) cropView.post { refreshCropRect(keep = true) }
+    }
+
+    private fun flipImage() {
+        pushUndo()
+        flipped = !flipped
+        rebuildPreview()
+        if (tool == Tool.CROP) cropView.post { refreshCropRect(keep = true) }
+    }
+
+    private fun resetAll() {
+        rotation = 0
+        flipped = false
+        filterIndex = 0
+        filterStrength = 100f
+        for (i in adjust.indices) adjust[i] = 0f
+        aspect = null
+        cropView.setAspect(null)
+        cropFrac = RectF(0f, 0f, 1f, 1f)
+        if (tool == Tool.CROP) cropView.post { refreshCropRect(keep = false) }
+        buildActionRow()
+        updateRuler()
+        rebuildPreview()
+    }
+
+    private fun refreshCropRect(keep: Boolean) {
         val base = baseBitmap ?: return
-        val upright = rotate(base, rotation)
-        val shown = if (hasAdjust()) applyAdjust(upright) else upright
-        if (upright !== base && upright !== shown) upright.recycle()
-        image.setImageBitmap(shown)
+        val upright = transform(base)
+        val rect = displayedRect(upright.width, upright.height)
+        if (upright !== base) upright.recycle()
+        cropView.setDisplayRect(rect, keepFraction = keep)
     }
 
-    private fun refreshCropRect() {
-        val base = baseBitmap ?: return
-        val shown = rotate(base, rotation)
-        val rect = displayedRect(shown.width, shown.height)
-        cropView.setDisplayRect(rect)
-    }
-
+    /** Where the image sits inside the crop view: both fill the same padded frame. */
     private fun displayedRect(bw: Int, bh: Int): RectF {
-        val vw = image.width.toFloat()
-        val vh = image.height.toFloat()
+        val vw = cropView.width.toFloat()
+        val vh = cropView.height.toFloat()
+        if (vw <= 0f || vh <= 0f || bw <= 0 || bh <= 0) return RectF(0f, 0f, 1f, 1f)
         val scale = minOf(vw / bw, vh / bh)
         val dw = bw * scale
         val dh = bh * scale
@@ -151,48 +416,50 @@ class EditorActivity : AppCompatActivity() {
         return RectF(left, top, left + dw, top + dh)
     }
 
-    private fun save() {
-        val uri = sourceUri ?: return
-        val fractions = if (cropping) cropView.getCropFraction() else RectF(0f, 0f, 1f, 1f)
-        lifecycleScope.launch {
-            val ok = withContext(Dispatchers.IO) {
-                try {
-                    val full = decodeOriented(uri, 3000) ?: return@withContext false
-                    val rotated = rotate(full, rotation)
-                    if (rotated !== full) full.recycle()
-                    val x = (fractions.left * rotated.width).toInt().coerceIn(0, rotated.width - 1)
-                    val y = (fractions.top * rotated.height).toInt().coerceIn(0, rotated.height - 1)
-                    val w = (fractions.width() * rotated.width).toInt().coerceIn(1, rotated.width - x)
-                    val h = (fractions.height() * rotated.height).toInt().coerceIn(1, rotated.height - y)
-                    val cropped = Bitmap.createBitmap(rotated, x, y, w, h)
-                    if (cropped !== rotated) rotated.recycle()
-                    val out = if (hasAdjust()) applyAdjust(cropped) else cropped
-                    val written = writeToStore(out, uri)
-                    if (out !== cropped) cropped.recycle()
-                    out.recycle()
-                    written
-                } catch (_: Exception) { false }
-            }
-            if (ok) {
-                toast(getString(R.string.saved_copy))
-                setResult(RESULT_OK)
-                finish()
-            } else {
-                toast(getString(R.string.save_failed))
-            }
+    // ---- preview and output ------------------------------------------------
+
+    private fun schedulePreview() {
+        previewJob?.cancel()
+        previewJob = lifecycleScope.launch {
+            delay(70)
+            rebuildPreview()
         }
     }
 
-    // ---- adjustments -------------------------------------------------------
+    private fun transform(src: Bitmap): Bitmap {
+        if (rotation == 0 && !flipped) return src
+        val m = Matrix()
+        if (flipped) m.postScale(-1f, 1f)
+        if (rotation != 0) m.postRotate(rotation.toFloat())
+        return Bitmap.createBitmap(src, 0, 0, src.width, src.height, m, true)
+    }
 
-    /** One pass through a colour matrix: exposure, contrast, brightness, saturation, hue. */
+    private fun hasColor(): Boolean = filterIndex != 0 || adjust.any { abs(it) > 0.01f }
+
+    private fun rebuildPreview() {
+        val base = baseBitmap ?: return
+        val upright = transform(base)
+        val shown = if (hasColor()) applyColor(upright) else upright
+        if (upright !== base && upright !== shown) upright.recycle()
+        image.setImageBitmap(shown)
+    }
+
+    private fun applyColor(src: Bitmap): Bitmap {
+        val out = Bitmap.createBitmap(src.width, src.height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(out)
+        val paint = Paint(Paint.FILTER_BITMAP_FLAG)
+        paint.colorFilter = ColorMatrixColorFilter(buildColorMatrix())
+        canvas.drawBitmap(src, 0f, 0f, paint)
+        if (abs(adjust[SHADOWS]) > 0.5f) applyShadowCurve(out, adjust[SHADOWS])
+        return out
+    }
+
     private fun buildColorMatrix(): ColorMatrix {
         val m = ColorMatrix()
+        filterMatrix(filterIndex, filterStrength / 100f)?.let { m.postConcat(it) }
 
         val gain = 2.0.pow((adjust[EXPOSURE] / 100.0) * 1.5).toFloat()
-        if (abs(gain - 1f) > 0.001f) {
-            m.postConcat(ColorMatrix().apply { setScale(gain, gain, gain, 1f) })
-        }
+        if (abs(gain - 1f) > 0.001f) m.postConcat(ColorMatrix().apply { setScale(gain, gain, gain, 1f) })
 
         val c = 1f + adjust[CONTRAST] / 100f * 0.8f
         if (abs(c - 1f) > 0.001f) {
@@ -216,23 +483,45 @@ class EditorActivity : AppCompatActivity() {
         }
 
         val sat = 1f + adjust[SATURATION] / 100f
-        if (abs(sat - 1f) > 0.001f) {
-            m.postConcat(ColorMatrix().apply { setSaturation(sat) })
-        }
+        if (abs(sat - 1f) > 0.001f) m.postConcat(ColorMatrix().apply { setSaturation(sat) })
 
-        if (abs(adjust[HUE]) > 0.01f) {
-            m.postConcat(hueMatrix(adjust[HUE] / 100f * 180f))
-        }
+        if (abs(adjust[HUE]) > 0.01f) m.postConcat(hueMatrix(adjust[HUE] / 100f * 180f))
         return m
+    }
+
+    private fun filterMatrix(index: Int, s: Float): ColorMatrix? = when (index) {
+        1 -> ColorMatrix().apply { setSaturation(1f + 0.8f * s) }
+        2 -> ColorMatrix(floatArrayOf(
+            1f + 0.14f * s, 0f, 0f, 0f, 10f * s,
+            0f, 1f + 0.02f * s, 0f, 0f, 2f * s,
+            0f, 0f, 1f - 0.12f * s, 0f, -8f * s,
+            0f, 0f, 0f, 1f, 0f
+        ))
+        3 -> ColorMatrix(floatArrayOf(
+            1f - 0.12f * s, 0f, 0f, 0f, -8f * s,
+            0f, 1f, 0f, 0f, 2f * s,
+            0f, 0f, 1f + 0.14f * s, 0f, 10f * s,
+            0f, 0f, 0f, 1f, 0f
+        ))
+        4 -> ColorMatrix().apply { setSaturation(1f - s) }
+        5 -> {
+            val c = 1f - 0.28f * s
+            val t = (1f - c) * 127.5f + 14f * s
+            ColorMatrix(floatArrayOf(
+                c, 0f, 0f, 0f, t,
+                0f, c, 0f, 0f, t,
+                0f, 0f, c, 0f, t,
+                0f, 0f, 0f, 1f, 0f
+            ))
+        }
+        else -> null
     }
 
     private fun hueMatrix(degrees: Float): ColorMatrix {
         val rad = Math.toRadians(degrees.toDouble())
         val cos = Math.cos(rad).toFloat()
         val sin = Math.sin(rad).toFloat()
-        val lr = 0.213f
-        val lg = 0.715f
-        val lb = 0.072f
+        val lr = 0.213f; val lg = 0.715f; val lb = 0.072f
         return ColorMatrix(floatArrayOf(
             lr + cos * (1 - lr) + sin * (-lr), lg + cos * (-lg) + sin * (-lg), lb + cos * (-lb) + sin * (1 - lb), 0f, 0f,
             lr + cos * (-lr) + sin * 0.143f, lg + cos * (1 - lg) + sin * 0.140f, lb + cos * (-lb) + sin * (-0.283f), 0f, 0f,
@@ -241,23 +530,10 @@ class EditorActivity : AppCompatActivity() {
         ))
     }
 
-    private fun applyAdjust(src: Bitmap): Bitmap {
-        val out = Bitmap.createBitmap(src.width, src.height, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(out)
-        val paint = Paint(Paint.FILTER_BITMAP_FLAG)
-        paint.colorFilter = ColorMatrixColorFilter(buildColorMatrix())
-        canvas.drawBitmap(src, 0f, 0f, paint)
-        if (abs(adjust[SHADOWS]) > 0.5f) applyShadowCurve(out, adjust[SHADOWS])
-        return out
-    }
-
-    /** Shadows are not a linear operation, so they run as a curve over the pixels, strip by strip. */
     private fun applyShadowCurve(bmp: Bitmap, amount: Float) {
         val gamma = 1f - (amount / 100f) * 0.6f
         val lut = IntArray(256)
-        for (i in 0..255) {
-            lut[i] = (Math.pow(i / 255.0, gamma.toDouble()) * 255.0).roundToInt().coerceIn(0, 255)
-        }
+        for (i in 0..255) lut[i] = (Math.pow(i / 255.0, gamma.toDouble()) * 255.0).roundToInt().coerceIn(0, 255)
         val width = bmp.width
         val strip = 64
         val buf = IntArray(width * strip)
@@ -279,9 +555,95 @@ class EditorActivity : AppCompatActivity() {
         }
     }
 
-    // ---- output ------------------------------------------------------------
+    // ---- undo / redo -------------------------------------------------------
 
-    /** Folder of the original (Android 10+: relative path like "DCIM/Camera/"). */
+    private fun snapshot(): Snapshot {
+        if (tool == Tool.CROP) cropFrac = cropView.getCropFraction()
+        return Snapshot(rotation, flipped, filterIndex, filterStrength, adjust.copyOf(), RectF(cropFrac), aspect)
+    }
+
+    private fun pushUndo() {
+        if (baseBitmap == null) return
+        undoStack.addLast(snapshot())
+        if (undoStack.size > 30) undoStack.removeFirst()
+        redoStack.clear()
+        updateHistoryButtons()
+    }
+
+    private fun restore(s: Snapshot) {
+        rotation = s.rotation
+        flipped = s.flipped
+        filterIndex = s.filter
+        filterStrength = s.strength
+        s.adjust.copyInto(adjust)
+        cropFrac = RectF(s.crop)
+        aspect = s.aspect
+        cropView.setAspect(s.aspect)
+        if (tool == Tool.CROP) {
+            cropView.post {
+                refreshCropRect(keep = false)
+                cropView.setCropFraction(cropFrac)
+            }
+        }
+        buildActionRow()
+        updateRuler()
+        rebuildPreview()
+        updateHistoryButtons()
+    }
+
+    private fun undo() {
+        val s = undoStack.removeLastOrNull() ?: return
+        redoStack.addLast(snapshot())
+        restore(s)
+    }
+
+    private fun redo() {
+        val s = redoStack.removeLastOrNull() ?: return
+        undoStack.addLast(snapshot())
+        restore(s)
+    }
+
+    private fun updateHistoryButtons() {
+        undoButton.alpha = if (undoStack.isEmpty()) 0.3f else 1f
+        redoButton.alpha = if (redoStack.isEmpty()) 0.3f else 1f
+        undoButton.imageTintList = ColorStateList.valueOf(onSurfaceVariant)
+        redoButton.imageTintList = ColorStateList.valueOf(onSurfaceVariant)
+    }
+
+    // ---- saving ------------------------------------------------------------
+
+    private fun save() {
+        val uri = sourceUri ?: return
+        val fractions = if (tool == Tool.CROP) cropView.getCropFraction() else cropFrac
+        lifecycleScope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                try {
+                    val full = decodeOriented(uri, 3000) ?: return@withContext false
+                    val upright = transform(full)
+                    if (upright !== full) full.recycle()
+                    val x = (fractions.left * upright.width).toInt().coerceIn(0, upright.width - 1)
+                    val y = (fractions.top * upright.height).toInt().coerceIn(0, upright.height - 1)
+                    val w = (fractions.width() * upright.width).toInt().coerceIn(1, upright.width - x)
+                    val h = (fractions.height() * upright.height).toInt().coerceIn(1, upright.height - y)
+                    val cropped = Bitmap.createBitmap(upright, x, y, w, h)
+                    if (cropped !== upright) upright.recycle()
+                    val out = if (hasColor()) applyColor(cropped) else cropped
+                    val written = writeToStore(out, uri)
+                    if (out !== cropped) cropped.recycle()
+                    out.recycle()
+                    written
+                } catch (_: Exception) { false }
+            }
+            if (ok) {
+                toast(getString(R.string.saved_copy))
+                setResult(RESULT_OK)
+                finish()
+            } else {
+                toast(getString(R.string.save_failed))
+            }
+        }
+    }
+
     private fun sourceRelativePath(src: Uri): String? {
         if (Build.VERSION.SDK_INT < 29) return null
         return try {
@@ -302,8 +664,6 @@ class EditorActivity : AppCompatActivity() {
         val name = "edited_" + System.currentTimeMillis() + ".jpg"
         val now = System.currentTimeMillis()
         if (Build.VERSION.SDK_INT >= 29) {
-            // Same folder as the original; fall back to Pictures/المعرض if the system
-            // refuses that folder (e.g. the original is not under DCIM or Pictures).
             val candidates = listOfNotNull(sourceRelativePath(src), "Pictures/المعرض").distinct()
             for (path in candidates) {
                 var target: Uri? = null
@@ -332,7 +692,6 @@ class EditorActivity : AppCompatActivity() {
             }
             return false
         }
-        // Android 9 and below: write the file beside the original, then index it.
         val dir = sourceDirectory(src)
         if (dir != null && dir.canWrite()) {
             try {
@@ -353,9 +712,7 @@ class EditorActivity : AppCompatActivity() {
         contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
         var sample = 1
-        while (bounds.outWidth / (sample * 2) >= maxDim && bounds.outHeight / (sample * 2) >= maxDim) {
-            sample *= 2
-        }
+        while (bounds.outWidth / (sample * 2) >= maxDim && bounds.outHeight / (sample * 2) >= maxDim) sample *= 2
         val opts = BitmapFactory.Options().apply { inSampleSize = sample }
         val raw = contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) }
             ?: return null
@@ -363,14 +720,14 @@ class EditorActivity : AppCompatActivity() {
             contentResolver.openInputStream(uri)?.use { ExifInterface(it) }
         } catch (_: IOException) { null } ?: return raw
         return when (exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
-            ExifInterface.ORIENTATION_ROTATE_90 -> rotate(raw, 90)
-            ExifInterface.ORIENTATION_ROTATE_180 -> rotate(raw, 180)
-            ExifInterface.ORIENTATION_ROTATE_270 -> rotate(raw, 270)
+            ExifInterface.ORIENTATION_ROTATE_90 -> rotateBitmap(raw, 90)
+            ExifInterface.ORIENTATION_ROTATE_180 -> rotateBitmap(raw, 180)
+            ExifInterface.ORIENTATION_ROTATE_270 -> rotateBitmap(raw, 270)
             else -> raw
         }
     }
 
-    private fun rotate(src: Bitmap, deg: Int): Bitmap {
+    private fun rotateBitmap(src: Bitmap, deg: Int): Bitmap {
         if (deg == 0) return src
         val m = Matrix().apply { postRotate(deg.toFloat()) }
         return Bitmap.createBitmap(src, 0, 0, src.width, src.height, m, true)
@@ -384,5 +741,19 @@ class EditorActivity : AppCompatActivity() {
         private const val SATURATION = 3
         private const val HUE = 4
         private const val SHADOWS = 5
+
+        private val FILTER_NAMES = intArrayOf(
+            R.string.filter_none, R.string.filter_vivid, R.string.filter_warm,
+            R.string.filter_cool, R.string.filter_mono, R.string.filter_fade
+        )
+        private val ASPECTS: List<Pair<Int, Float?>> by lazy {
+            listOf(
+                R.string.aspect_free to null,
+                R.string.aspect_square to 1f,
+                R.string.aspect_4_3 to 4f / 3f,
+                R.string.aspect_3_4 to 3f / 4f,
+                R.string.aspect_16_9 to 16f / 9f
+            )
+        }
     }
 }

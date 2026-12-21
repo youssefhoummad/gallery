@@ -4,13 +4,122 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
-    android:background="#000000">
+    android:background="?attr/colorSurface">
+
+    <LinearLayout
+        android:id="@+id/top_bar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingTop="6dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:paddingHorizontal="16dp">
+
+            <TextView
+                android:id="@+id/btn_cancel"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_pill_grey"
+                android:paddingHorizontal="18dp"
+                android:paddingVertical="7dp"
+                android:text="@string/cancel"
+                android:textColor="?attr/colorOnSurface"
+                android:textSize="15sp" />
+
+            <Space
+                android:layout_width="0dp"
+                android:layout_height="1dp"
+                android:layout_weight="1" />
+
+            <TextView
+                android:id="@+id/btn_done"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_pill_accent"
+                android:paddingHorizontal="22dp"
+                android:paddingVertical="7dp"
+                android:text="@string/done"
+                android:textColor="@color/white"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="46dp">
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="match_parent"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:paddingStart="8dp">
+
+                <ImageButton
+                    android:id="@+id/btn_undo"
+                    android:layout_width="42dp"
+                    android:layout_height="42dp"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:src="@drawable/ic_undo"
+                    android:contentDescription="@string/undo" />
+
+                <ImageButton
+                    android:id="@+id/btn_redo"
+                    android:layout_width="42dp"
+                    android:layout_height="42dp"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:src="@drawable/ic_redo"
+                    android:contentDescription="@string/redo" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/editor_title"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center"
+                android:letterSpacing="0.08"
+                android:textColor="?attr/colorOnSurfaceVariant"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="match_parent"
+                android:layout_gravity="end"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:paddingEnd="8dp">
+
+                <ImageButton
+                    android:id="@+id/btn_compare"
+                    android:layout_width="42dp"
+                    android:layout_height="42dp"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:src="@drawable/ic_compare"
+                    android:contentDescription="@string/compare" />
+
+                <ImageButton
+                    android:id="@+id/btn_editor_more"
+                    android:layout_width="42dp"
+                    android:layout_height="42dp"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:src="@drawable/ic_more"
+                    android:contentDescription="@string/action_more" />
+            </LinearLayout>
+        </FrameLayout>
+    </LinearLayout>
 
     <FrameLayout
         android:id="@+id/image_container"
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:layout_weight="1">
+        android:layout_weight="1"
+        android:padding="8dp">
 
         <ImageView
             android:id="@+id/image"
@@ -26,208 +135,49 @@
     </FrameLayout>
 
     <LinearLayout
-        android:id="@+id/adjust_panel"
+        android:id="@+id/tool_panel"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:background="@drawable/bg_viewer_sheet"
-        android:paddingHorizontal="16dp"
-        android:paddingTop="6dp"
-        android:paddingBottom="4dp"
-        android:visibility="gone">
+        android:paddingHorizontal="16dp">
 
-        <LinearLayout
+        <TextView
+            android:id="@+id/edit_param"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:gravity="center_vertical">
+            android:gravity="center"
+            android:textColor="?attr/colorOnSurfaceVariant"
+            android:textSize="12sp" />
 
-            <TextView
-                android:layout_width="82dp"
-                android:layout_height="wrap_content"
-                android:text="@string/adjust_brightness"
-                android:textColor="?attr/colorOnSurface"
-                android:textSize="13sp" />
-
-            <com.google.android.material.slider.Slider
-                android:id="@+id/slider_brightness"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:valueFrom="-100"
-                android:valueTo="100"
-                android:stepSize="1"
-                android:value="0"
-                app:tickVisible="false" />
-        </LinearLayout>
-
-        <LinearLayout
+        <HorizontalScrollView
+            android:id="@+id/action_scroll"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:gravity="center_vertical">
+            android:layout_marginTop="6dp"
+            android:scrollbars="none"
+            android:fillViewport="true">
 
-            <TextView
-                android:layout_width="82dp"
+            <LinearLayout
+                android:id="@+id/action_row"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="@string/adjust_exposure"
-                android:textColor="?attr/colorOnSurface"
-                android:textSize="13sp" />
+                android:orientation="horizontal"
+                android:gravity="center_vertical" />
+        </HorizontalScrollView>
 
-            <com.google.android.material.slider.Slider
-                android:id="@+id/slider_exposure"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:valueFrom="-100"
-                android:valueTo="100"
-                android:stepSize="1"
-                android:value="0"
-                app:tickVisible="false" />
-        </LinearLayout>
-
-        <LinearLayout
+        <com.temzit.gallery.ui.editor.RulerSlider
+            android:id="@+id/ruler"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:gravity="center_vertical">
-
-            <TextView
-                android:layout_width="82dp"
-                android:layout_height="wrap_content"
-                android:text="@string/adjust_contrast"
-                android:textColor="?attr/colorOnSurface"
-                android:textSize="13sp" />
-
-            <com.google.android.material.slider.Slider
-                android:id="@+id/slider_contrast"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:valueFrom="-100"
-                android:valueTo="100"
-                android:stepSize="1"
-                android:value="0"
-                app:tickVisible="false" />
-        </LinearLayout>
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:gravity="center_vertical">
-
-            <TextView
-                android:layout_width="82dp"
-                android:layout_height="wrap_content"
-                android:text="@string/adjust_saturation"
-                android:textColor="?attr/colorOnSurface"
-                android:textSize="13sp" />
-
-            <com.google.android.material.slider.Slider
-                android:id="@+id/slider_saturation"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:valueFrom="-100"
-                android:valueTo="100"
-                android:stepSize="1"
-                android:value="0"
-                app:tickVisible="false" />
-        </LinearLayout>
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:gravity="center_vertical">
-
-            <TextView
-                android:layout_width="82dp"
-                android:layout_height="wrap_content"
-                android:text="@string/adjust_hue"
-                android:textColor="?attr/colorOnSurface"
-                android:textSize="13sp" />
-
-            <com.google.android.material.slider.Slider
-                android:id="@+id/slider_hue"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:valueFrom="-100"
-                android:valueTo="100"
-                android:stepSize="1"
-                android:value="0"
-                app:tickVisible="false" />
-        </LinearLayout>
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:gravity="center_vertical">
-
-            <TextView
-                android:layout_width="82dp"
-                android:layout_height="wrap_content"
-                android:text="@string/adjust_shadows"
-                android:textColor="?attr/colorOnSurface"
-                android:textSize="13sp" />
-
-            <com.google.android.material.slider.Slider
-                android:id="@+id/slider_shadows"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:valueFrom="-100"
-                android:valueTo="100"
-                android:stepSize="1"
-                android:value="0"
-                app:tickVisible="false" />
-        </LinearLayout>
-
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btn_adjust_reset"
-            style="@style/Widget.Material3.Button.TextButton"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_gravity="end"
-            android:text="@string/adjust_reset" />
+            android:layout_height="46dp"
+            android:layout_marginTop="2dp" />
     </LinearLayout>
 
     <LinearLayout
-        android:id="@+id/bottom_bar"
+        android:id="@+id/tab_bar"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
         android:gravity="center"
-        android:padding="12dp">
-
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btn_rotate"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginEnd="10dp"
-            android:text="@string/rotate" />
-
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btn_crop"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginEnd="10dp"
-            android:text="@string/crop" />
-
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btn_adjust"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginEnd="10dp"
-            android:text="@string/adjust" />
-
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btn_save"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="@string/save" />
-    </LinearLayout>
+        android:paddingTop="4dp"
+        android:paddingBottom="8dp" />
 </LinearLayout>
