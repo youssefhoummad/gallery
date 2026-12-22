@@ -165,6 +165,14 @@
                 android:gravity="center_vertical" />
         </HorizontalScrollView>
 
+        <LinearLayout
+            android:id="@+id/action_row2"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center"
+            android:visibility="gone" />
+
         <com.temzit.gallery.ui.editor.RulerSlider
             android:id="@+id/ruler"
             android:layout_width="match_parent"

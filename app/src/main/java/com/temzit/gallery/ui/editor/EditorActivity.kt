@@ -69,6 +69,7 @@ class EditorActivity : AppCompatActivity() {
     private lateinit var cropView: CropView
     private lateinit var ruler: RulerSlider
     private lateinit var actionRow: LinearLayout
+    private lateinit var actionRow2: LinearLayout
     private lateinit var actionScroll: android.widget.HorizontalScrollView
     private lateinit var tabBar: LinearLayout
     private lateinit var title: TextView
@@ -100,6 +101,7 @@ class EditorActivity : AppCompatActivity() {
         cropView = findViewById(R.id.crop_view)
         ruler = findViewById(R.id.ruler)
         actionRow = findViewById(R.id.action_row)
+        actionRow2 = findViewById(R.id.action_row2)
         actionScroll = findViewById(R.id.action_scroll)
         tabBar = findViewById(R.id.tab_bar)
         title = findViewById(R.id.editor_title)
@@ -235,6 +237,8 @@ class EditorActivity : AppCompatActivity() {
     /** The round options above the slider; what they are depends on the tool. */
     private fun buildActionRow() {
         actionRow.removeAllViews()
+        actionRow2.removeAllViews()
+        actionRow2.visibility = View.GONE
         when (tool) {
             Tool.ADJUST -> {
                 for (i in 0 until 6) {
@@ -261,9 +265,9 @@ class EditorActivity : AppCompatActivity() {
                 actionRow.addView(circleButton(R.drawable.ic_rotate_left, getString(R.string.rotate_left)) { rotateBy(-90) })
                 actionRow.addView(circleButton(R.drawable.ic_rotate_right, getString(R.string.rotate_right)) { rotateBy(90) })
                 actionRow.addView(circleButton(R.drawable.ic_flip, getString(R.string.flip)) { flipImage() })
-                actionRow.addView(divider())
+                actionRow2.visibility = View.VISIBLE
                 for ((label, value) in ASPECTS) {
-                    actionRow.addView(chip(getString(label), aspect == value) {
+                    actionRow2.addView(chip(getString(label), aspect == value) {
                         pushUndo()
                         aspect = value
                         cropView.setAspect(value)
@@ -277,13 +281,23 @@ class EditorActivity : AppCompatActivity() {
                 actionRow.addView(circleButton(R.drawable.ic_flip, getString(R.string.flip)) { flipImage() })
             }
         }
+        scrollRowToStart()
+    }
+
+    /** The row starts at its first option: in RTL that is the right-hand end. */
+    private fun scrollRowToStart() {
+        actionScroll.post {
+            val max = (actionRow.width - actionScroll.width).coerceAtLeast(0)
+            val rtl = resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL
+            actionScroll.scrollTo(if (rtl) max else 0, 0)
+        }
     }
 
     private fun chip(label: String, selected: Boolean, onClick: () -> Unit): View {
         val box = FrameLayout(this)
-        val size = (62 * density).toInt()
+        val size = (52 * density).toInt()
         val lp = LinearLayout.LayoutParams(size, size)
-        lp.marginEnd = (10 * density).toInt()
+        lp.marginEnd = (6 * density).toInt()
         box.layoutParams = lp
         box.background = getDrawable(if (selected) R.drawable.bg_chip_selected else R.drawable.bg_chip)
         val text = TextView(this).apply {
@@ -312,16 +326,6 @@ class EditorActivity : AppCompatActivity() {
         button.contentDescription = description
         button.setOnClickListener { onClick() }
         return button
-    }
-
-    private fun divider(): View {
-        val v = View(this)
-        val lp = LinearLayout.LayoutParams((1 * density).toInt(), (34 * density).toInt())
-        lp.marginEnd = (12 * density).toInt()
-        lp.gravity = Gravity.CENTER_VERTICAL
-        v.layoutParams = lp
-        v.setBackgroundColor(0x338E8E93)
-        return v
     }
 
     private fun buildTabBar() {
