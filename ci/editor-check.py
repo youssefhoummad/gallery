@@ -67,7 +67,7 @@ tap_id('btn_more');time.sleep(1)
 tap_text('تحرير');time.sleep(4)
 shot('edit-1-page')
 if not has_id('btn_done'):fail('the editor did not open')
-for rid in ('tab_adjust','tab_crop','tab_rotate','tab_filters'):
+for rid in ('tab_adjust','tab_crop','tab_filters'):
     if not has_id(rid):fail('tool tab missing at the bottom: '+rid)
 for lab in ('السطوع','الإضاءة','التباين','التشبع','درجة اللون','الظلال'):
     if not has_text(lab):fail('adjustment chip missing: '+lab)

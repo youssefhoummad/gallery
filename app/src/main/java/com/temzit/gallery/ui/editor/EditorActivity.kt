@@ -52,7 +52,7 @@ import kotlinx.coroutines.withContext
 @AndroidEntryPoint
 class EditorActivity : AppCompatActivity() {
 
-    private enum class Tool { ADJUST, CROP, ROTATE, FILTERS }
+    private enum class Tool { ADJUST, CROP, FILTERS }
 
     private var baseBitmap: Bitmap? = null
     private var rotation = 0
@@ -185,7 +185,6 @@ class EditorActivity : AppCompatActivity() {
             when (t) {
                 Tool.ADJUST -> R.string.editor_tool_adjust
                 Tool.CROP -> R.string.editor_tool_crop
-                Tool.ROTATE -> R.string.editor_tool_rotate
                 Tool.FILTERS -> R.string.editor_tool_filters
             }
         )
@@ -211,7 +210,7 @@ class EditorActivity : AppCompatActivity() {
                 ruler.valueText = { v -> v.roundToInt().toString() }
                 ruler.setValueSilently(filterStrength)
             }
-            Tool.CROP, Tool.ROTATE -> ruler.visibility = View.GONE
+            Tool.CROP -> ruler.visibility = View.GONE
         }
         updateRulerLabel()
     }
@@ -305,11 +304,6 @@ class EditorActivity : AppCompatActivity() {
                     })
                 }
             }
-            Tool.ROTATE -> {
-                actionRow.addView(circleButton(R.drawable.ic_rotate_left, getString(R.string.rotate_left)) { rotateBy(-90) })
-                actionRow.addView(circleButton(R.drawable.ic_rotate_right, getString(R.string.rotate_right)) { rotateBy(90) })
-                actionRow.addView(circleButton(R.drawable.ic_flip, getString(R.string.flip)) { flipImage() })
-            }
         }
         scrollRowToStart()
     }
@@ -363,10 +357,9 @@ class EditorActivity : AppCompatActivity() {
         val items = listOf(
             Triple(Tool.ADJUST, R.drawable.ic_adjust_tool, R.string.editor_tool_adjust),
             Triple(Tool.CROP, R.drawable.ic_crop_tool, R.string.editor_tool_crop),
-            Triple(Tool.ROTATE, R.drawable.ic_rotate_right, R.string.editor_tool_rotate),
             Triple(Tool.FILTERS, R.drawable.ic_filter_tool, R.string.editor_tool_filters)
         )
-        val ids = intArrayOf(R.id.tab_adjust, R.id.tab_crop, R.id.tab_rotate, R.id.tab_filters)
+        val ids = intArrayOf(R.id.tab_adjust, R.id.tab_crop, R.id.tab_filters)
         items.forEachIndexed { index, (t, icon, label) ->
             val selected = t == tool
             val column = LinearLayout(this).apply {
@@ -377,8 +370,9 @@ class EditorActivity : AppCompatActivity() {
                 setOnClickListener { selectTool(t) }
             }
             val holder = FrameLayout(this)
+            // Square, so the selected circle stays a circle instead of stretching to the column.
             val holderSize = (44 * density).toInt()
-            column.addView(holder, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, holderSize))
+            column.addView(holder, LinearLayout.LayoutParams(holderSize, holderSize))
             if (selected) holder.background = getDrawable(R.drawable.bg_tab_circle)
             val iconView = ImageView(this)
             iconView.setImageResource(icon)
