@@ -48,7 +48,7 @@ class RulerSlider @JvmOverloads constructor(
     private val indicatorPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND }
     private val valuePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.RIGHT
-        textSize = 20f * density
+        textSize = 18f * density
         isFakeBoldText = true
     }
     private var resetIcon: android.graphics.drawable.Drawable? = null
@@ -74,7 +74,8 @@ class RulerSlider @JvmOverloads constructor(
     }
 
     private val scaleLeft get() = 62f * density
-    private val scaleRight get() = width - 62f * density
+    // Room for the widest number ("+100"), so the value never runs into the ticks.
+    private val scaleRight get() = width - 84f * density
 
     private fun xFor(v: Float): Float {
         val span = (scaleRight - scaleLeft).coerceAtLeast(1f)
@@ -120,7 +121,7 @@ class RulerSlider @JvmOverloads constructor(
         canvas.drawLine(indicatorX, 6f * density, indicatorX, h - 6f * density, indicatorPaint)
 
         val label = valueText?.invoke(current) ?: current.roundToInt().toString()
-        canvas.drawText(label, width - 18f * density, baseline - (valuePaint.descent() + valuePaint.ascent()) / 2f, valuePaint)
+        canvas.drawText(label, width - 16f * density, baseline - (valuePaint.descent() + valuePaint.ascent()) / 2f, valuePaint)
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
