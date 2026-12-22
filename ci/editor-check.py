@@ -93,6 +93,18 @@ tap_id('btn_redo');time.sleep(1.5);shot('edit-4-redo')
 m3=mean_of('screenshots/edit-4-redo.png',box)
 print('after redo      luminance %.1f'%m3)
 if m3<=m0+4:fail('redo did not bring the change back (%.1f)'%m3)
+desc=[n.get('content-desc') for n in ui() if n.get('resource-id')==PKG+':id/ruler']
+print('capsule value',desc)
+if not desc or '+100' not in (desc[0] or ''):fail('the capsule does not carry the value: %s'%desc)
+
+# The reset icon at the start of the capsule clears the parameter.
+x1,y1,x2,y2=bounds('ruler');cy=(y1+y2)//2
+shell('input','tap',str(x1+30),str(cy));time.sleep(1.5);shot('edit-4b-reset')
+m4=mean_of('screenshots/edit-4b-reset.png',box)
+print('after reset     luminance %.1f'%m4)
+if abs(m4-m0)>3:fail('the capsule reset did not clear the adjustment (%.1f vs %.1f)'%(m4,m0))
+# Put the brightness back up for the rest of the checks.
+shell('input','swipe',str((x1+x2)//2),str(cy),str(x2-4),str(cy),'600');time.sleep(1.5)
 
 # Filters tab: mono must remove the colour.
 tap_id('tab_filters');time.sleep(1.5);shot('edit-5-filters')

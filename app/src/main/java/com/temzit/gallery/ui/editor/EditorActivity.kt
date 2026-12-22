@@ -147,6 +147,25 @@ class EditorActivity : AppCompatActivity() {
         ruler.onStart = { if (!draggingValue) { draggingValue = true; pushUndo() } }
         ruler.onStop = { draggingValue = false }
         ruler.onValue = { v -> onRulerValue(v) }
+        ruler.onReset = {
+            when (tool) {
+                Tool.ADJUST -> {
+                    pushUndo()
+                    adjust[param] = 0f
+                    ruler.setValueSilently(0f)
+                    updateRulerLabel()
+                    rebuildPreview()
+                }
+                Tool.FILTERS -> {
+                    pushUndo()
+                    filterStrength = 100f
+                    ruler.setValueSilently(100f)
+                    updateRulerLabel()
+                    rebuildPreview()
+                }
+                else -> Unit
+            }
+        }
 
         buildTabBar()
         updateHistoryButtons()
@@ -182,20 +201,32 @@ class EditorActivity : AppCompatActivity() {
                 ruler.visibility = View.VISIBLE
                 ruler.min = -100f
                 ruler.max = 100f
+                ruler.valueText = { v -> val n = v.roundToInt(); if (n > 0) "+$n" else "$n" }
                 ruler.setValueSilently(adjust[param])
-                paramLabel.text = paramName(param)
             }
             Tool.FILTERS -> {
                 ruler.visibility = View.VISIBLE
                 ruler.min = 0f
                 ruler.max = 100f
+                ruler.valueText = { v -> v.roundToInt().toString() }
                 ruler.setValueSilently(filterStrength)
-                paramLabel.text = getString(R.string.filter_strength)
             }
-            Tool.CROP, Tool.ROTATE -> {
-                ruler.visibility = View.GONE
-                paramLabel.text = ""
-            }
+            Tool.CROP, Tool.ROTATE -> ruler.visibility = View.GONE
+        }
+        updateRulerLabel()
+    }
+
+    /** The name of what the capsule controls; the number itself lives inside the capsule. */
+    private fun updateRulerLabel() {
+        paramLabel.text = when (tool) {
+            Tool.ADJUST -> paramName(param)
+            Tool.FILTERS -> getString(R.string.filter_strength)
+            else -> ""
+        }
+        ruler.contentDescription = when (tool) {
+            Tool.ADJUST -> "${paramName(param)} ${signed(adjust[param])}"
+            Tool.FILTERS -> "${getString(R.string.filter_strength)} ${filterStrength.roundToInt()}"
+            else -> ""
         }
     }
 
@@ -214,12 +245,12 @@ class EditorActivity : AppCompatActivity() {
         when (tool) {
             Tool.ADJUST -> {
                 adjust[param] = v
-                paramLabel.text = "${paramName(param)}  ${signed(v)}"
+                updateRulerLabel()
                 schedulePreview()
             }
             Tool.FILTERS -> {
                 filterStrength = v
-                paramLabel.text = "${getString(R.string.filter_strength)}  ${v.roundToInt()}"
+                updateRulerLabel()
                 schedulePreview()
             }
             else -> Unit
@@ -246,7 +277,6 @@ class EditorActivity : AppCompatActivity() {
                         param = i
                         updateRuler()
                         buildActionRow()
-                        paramLabel.text = "${paramName(i)}  ${signed(adjust[i])}"
                     })
                 }
             }
