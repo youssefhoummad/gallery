@@ -247,7 +247,10 @@ tap_id('btn_more');time.sleep(1);tap_text(T['settings']);time.sleep(1.5)
 tap_text('تشخيص');time.sleep(4)
 shot('f71-diagnostics')
 if not any('المجموعة النهائية' in (n.get('text') or '') for n in ui()):fail('diagnostics report missing')
-if not any('1.78' in (n.get('text') or '') for n in ui()):fail('diagnostics missing version')
+# The version comes from the build file, so a version bump never fails this check.
+import re as _re
+VN=_re.search(r'versionName\s+"([^"]+)"',open('app/build.gradle').read()).group(1)
+if not any(VN in (n.get('text') or '') for n in ui()):fail('diagnostics missing version '+VN)
 shell('input','keyevent','4');time.sleep(1)
 tap_id('btn_back');time.sleep(1.5)
 
