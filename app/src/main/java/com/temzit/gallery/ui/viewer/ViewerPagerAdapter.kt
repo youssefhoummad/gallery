@@ -88,6 +88,20 @@ class ViewerPagerAdapter(
         players[position]?.play()
     }
 
+    /**
+     * Keeps the player map in step with a removed item: the player that belonged to the
+     * removed position is released (otherwise it stays prepared and keeps a decoder) and
+     * every player after it moves down one position with its item.
+     */
+    fun onItemRemoved(position: Int) {
+        players.remove(position)?.release()
+        if (players.isEmpty()) return
+        val shifted = HashMap<Int, ExoPlayer>(players.size)
+        for ((index, player) in players) shifted[if (index > position) index - 1 else index] = player
+        players.clear()
+        players.putAll(shifted)
+    }
+
     fun pauseAll() {
         players.values.forEach { it.pause() }
     }
@@ -103,6 +117,7 @@ class ViewerPagerAdapter(
             // bindingAdapterPosition is unreliable at recycle time; the bind
             // position is stored in the tag.
             (holder.itemView.tag as? Int)?.let { players.remove(it)?.release() }
+            holder.itemView.tag = null
         }
         super.onViewRecycled(holder)
     }

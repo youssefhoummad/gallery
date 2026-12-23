@@ -28,6 +28,7 @@ object FaceScanner {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var job: Job? = null
     @Volatile private var store: FaceStore? = null
+    @Volatile private var engineInstance: FaceEngine? = null
 
     private const val PREFS = "faces"
     private const val KEY_ENABLED = "enabled"
@@ -38,6 +39,16 @@ object FaceScanner {
 
     fun store(context: Context): FaceStore =
         store ?: synchronized(this) { store ?: FaceStore(context.applicationContext).also { store = it } }
+
+    /**
+     * One engine for the process. Building it reads the two bundled models (the recognition
+     * model alone is ~10 MB) and creates ONNX sessions that were never closed, so a new one
+     * per scan meant loading everything again on every app start.
+     */
+    private fun engine(context: Context): FaceEngine =
+        engineInstance ?: synchronized(this) {
+            engineInstance ?: FaceEngine(context.applicationContext).also { engineInstance = it }
+        }
 
     private fun hasPermission(c: Context): Boolean {
         val p = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_IMAGES else Manifest.permission.READ_EXTERNAL_STORAGE
@@ -75,7 +86,7 @@ object FaceScanner {
 
     private fun run(app: Context) {
         val st = store(app)
-        val engine = FaceEngine(app)
+        val eng = engine(app)
         val all = queryImages(app)
         st.prune(all.map { it.first }.toSet())
         val seen = st.scannedIds()
@@ -86,7 +97,7 @@ object FaceScanner {
         val blocked = st.blockedCentroids()
         var done = 0
         for ((id, taken) in todo) {
-            try { scanOne(app, engine, st, cent, blocked, id, taken) } catch (t: Throwable) {
+            try { scanOne(app, eng, st, cent, blocked, id, taken) } catch (t: Throwable) {
                 if (t is OutOfMemoryError) throw t
                 android.util.Log.w("FaceScanner", "skip $id", t)
             }

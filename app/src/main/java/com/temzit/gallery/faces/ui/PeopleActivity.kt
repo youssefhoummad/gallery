@@ -42,6 +42,7 @@ class PeopleActivity : AppCompatActivity() {
     private lateinit var btnMerge: MaterialButton
     private lateinit var btnDelete: MaterialButton
     private var people: List<PersonRow> = emptyList()
+    private var lastReloadAt = 0L
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -124,7 +125,13 @@ class PeopleActivity : AppCompatActivity() {
                     else -> ""
                 }
                 status.visibility = if (status.text.isEmpty()) View.GONE else View.VISIBLE
-                reload()
+                // The scan reports every few photos; reloading the grid (and decoding every
+                // face thumbnail) on each report made a long scan crawl. At most once a second.
+                val now = android.os.SystemClock.elapsedRealtime()
+                if (!running || now - lastReloadAt > 1000L) {
+                    lastReloadAt = now
+                    reload()
+                }
             }
         }
     }

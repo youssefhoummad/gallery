@@ -75,7 +75,19 @@ class FaceStore(context: Context) : SQLiteOpenHelper(context.applicationContext,
         return out
     }
 
-    fun person(id: Long): PersonRow? = people(1).firstOrNull { it.id == id }
+    fun person(id: Long): PersonRow? {
+        // One row, not the whole people list (that query builds a thumbnail for every person).
+        var row: PersonRow? = null
+        readableDatabase.rawQuery(
+            "SELECT p.id, p.name, COUNT(DISTINCT f.media_id) AS n, " +
+                "(SELECT thumb FROM faces WHERE person_id = p.id ORDER BY score DESC, id LIMIT 1) " +
+                "FROM persons p LEFT JOIN faces f ON f.person_id = p.id WHERE p.id = ? GROUP BY p.id",
+            arrayOf(id.toString())
+        ).use {
+            if (it.moveToNext()) row = PersonRow(it.getLong(0), it.getString(1), it.getInt(2), it.getBlob(3))
+        }
+        return row
+    }
 
     fun rename(id: Long, name: String?) {
         writableDatabase.update("persons", ContentValues().apply { if (name.isNullOrBlank()) putNull("name") else put("name", name.trim()) }, "id = ?", arrayOf(id.toString()))

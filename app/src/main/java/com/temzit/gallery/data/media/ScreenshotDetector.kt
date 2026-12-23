@@ -45,6 +45,10 @@ class ScreenshotDetector(private val context: Context) {
     fun nameMatch(name: String, bucket: String): Boolean = nameMatches(name, bucket)
 
     companion object {
+        @Volatile
+        private var sharedDb: Db? = null
+        private val sharedDbLock = Any()
+
         /** The name/folder rule alone: the safe fallback when EXIF or the cache fails. */
         fun nameMatches(name: String, bucket: String): Boolean =
             name.contains("creenshot", ignoreCase = true) || name.contains("screen_shot", ignoreCase = true) ||
@@ -74,10 +78,20 @@ class ScreenshotDetector(private val context: Context) {
         }
     }
 
+    /**
+     * One helper for the whole process. A fresh SQLiteOpenHelper per call (the old shape)
+     * opened a new database connection for every photo that needed an EXIF check and for
+     * every screenshots-collection read, and none of them was ever closed: on a large
+     * library that is thousands of live handles and a slow collection screen.
+     */
+    private fun helper(): Db = sharedDb ?: synchronized(sharedDbLock) {
+        sharedDb ?: Db(context.applicationContext).also { sharedDb = it }
+    }
+
     /** Photos the user filed into the screenshots collection by hand. */
     fun manualIds(): Set<Long> {
         val out = HashSet<Long>()
-        Db(context).readableDatabase.rawQuery("SELECT media_id FROM manual", null)
+        helper().readableDatabase.rawQuery("SELECT media_id FROM manual", null)
             .use { while (it.moveToNext()) out.add(it.getLong(0)) }
         return out
     }
@@ -85,13 +99,13 @@ class ScreenshotDetector(private val context: Context) {
     /** Photos the user removed from the screenshots collection by hand (auto-detected ones). */
     fun removedIds(): Set<Long> {
         val out = HashSet<Long>()
-        Db(context).readableDatabase.rawQuery("SELECT media_id FROM removed", null)
+        helper().readableDatabase.rawQuery("SELECT media_id FROM removed", null)
             .use { while (it.moveToNext()) out.add(it.getLong(0)) }
         return out
     }
 
     fun addManual(ids: Collection<Long>) {
-        val db = Db(context).writableDatabase
+        val db = helper().writableDatabase
         db.beginTransaction()
         try {
             for (id in ids) {
@@ -103,7 +117,7 @@ class ScreenshotDetector(private val context: Context) {
     }
 
     fun removeManual(ids: Collection<Long>) {
-        val db = Db(context).writableDatabase
+        val db = helper().writableDatabase
         db.beginTransaction()
         try {
             for (id in ids) {
@@ -119,7 +133,9 @@ class ScreenshotDetector(private val context: Context) {
 
     @Synchronized
     private fun exifless(id: Long): Boolean {
-        val db = Db(context).writableDatabase
+        // Answer from memory first: the usual case is a photo already decided in this pass.
+        if (loaded) cache[id]?.let { return it }
+        val db = helper().writableDatabase
         if (!loaded) {
             val stored = db.rawQuery("SELECT v FROM meta WHERE k='sig'", null).use { if (it.moveToFirst()) it.getString(0) else null }
             if (stored != sig) {
@@ -129,7 +145,6 @@ class ScreenshotDetector(private val context: Context) {
             db.rawQuery("SELECT media_id, shot FROM photos", null).use { while (it.moveToNext()) cache[it.getLong(0)] = it.getInt(1) == 1 }
             loaded = true
         }
-        cache[id]?.let { return it }
         val v = readExifless(id)
         db.insertWithOnConflict("photos", null, ContentValues().apply { put("media_id", id); put("shot", if (v) 1 else 0) }, SQLiteDatabase.CONFLICT_REPLACE)
         cache[id] = v

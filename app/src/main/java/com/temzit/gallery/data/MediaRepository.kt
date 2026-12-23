@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.paging.Pager
 import androidx.paging.PagingConfig
 import androidx.paging.PagingData
+import androidx.room.withTransaction
 import com.temzit.gallery.data.db.AppDatabase
 import com.temzit.gallery.data.db.FolderEntity
 import com.temzit.gallery.data.media.FolderInfo
@@ -23,7 +24,7 @@ import kotlinx.coroutines.flow.merge
 class MediaRepository @Inject constructor(
     private val store: MediaStoreSource,
     private val exclusions: ExclusionStore,
-    db: AppDatabase
+    private val db: AppDatabase
 ) {
     private val folderDao = db.folderDao()
 
@@ -82,10 +83,14 @@ class MediaRepository @Inject constructor(
 
     suspend fun refreshFolders() {
         val fresh = store.queryFolders()
-        folderDao.clear()
-        folderDao.upsertAll(fresh.map {
-            FolderEntity(it.bucketId, it.name, it.count, it.coverUri?.toString(), it.coverIsVideo)
-        })
+        // One transaction: the clear-then-write pair used to leave the Folders tab empty
+        // (and stay empty until the next refresh) if the process died in between.
+        db.withTransaction {
+            folderDao.clear()
+            folderDao.upsertAll(fresh.map {
+                FolderEntity(it.bucketId, it.name, it.count, it.coverUri?.toString(), it.coverIsVideo)
+            })
+        }
     }
 
     suspend fun delete(uris: List<Uri>): MediaStoreSource.DeleteOutcome {

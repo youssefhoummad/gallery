@@ -127,7 +127,6 @@ class ViewerActivity : AppCompatActivity() {
             v.updatePadding(bottom = panelBasePad + maxOf(ime.bottom, sys.bottom))
             insets
         }
-        val titleDate = findViewById<TextView>(R.id.title_date)
 
         adapter = ViewerPagerAdapter(
             scope = lifecycleScope,
@@ -408,6 +407,7 @@ class ViewerActivity : AppCompatActivity() {
     }
 
     private fun removeCurrent() {
+        adapter.onItemRemoved(current)
         viewModel.removeAt(current)
         adapter.notifyItemRemoved(current)
         if (viewModel.state.value?.ids.isNullOrEmpty()) finish() else updateTitle()

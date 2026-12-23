@@ -80,6 +80,8 @@ class EditorActivity : AppCompatActivity() {
     private var sourceUri: Uri? = null
     private var previewJob: Job? = null
     private var draggingValue = false
+    /** True when this screen came back from a recreation and the saved edits are in the fields. */
+    private var restored = false
 
     private data class Snapshot(
         val rotation: Int, val flipped: Boolean, val filter: Int, val strength: Float,
@@ -116,12 +118,23 @@ class EditorActivity : AppCompatActivity() {
             intent.getParcelableExtra(EXTRA_URI, Uri::class.java)
         else @Suppress("DEPRECATION") intent.getParcelableExtra(EXTRA_URI)
         val uri = sourceUri ?: run { finish(); return }
+        restoreState(savedInstanceState)
 
         lifecycleScope.launch {
             val bmp = withContext(Dispatchers.IO) { decodeOriented(uri, 1600) }
             if (bmp == null) { toast(getString(R.string.save_failed)); finish(); return@launch }
             baseBitmap = bmp
-            selectTool(Tool.ADJUST)
+            val savedCrop = RectF(cropFrac)
+            cropView.setAspect(aspect)
+            selectTool(tool)
+            if (restored) {
+                // selectTool re-reads the crop from the empty crop view; the saved one wins.
+                cropFrac = savedCrop
+                if (tool == Tool.CROP) cropView.post {
+                    refreshCropRect(keep = false)
+                    cropView.setCropFraction(cropFrac)
+                }
+            }
         }
 
         findViewById<View>(R.id.btn_cancel).setOnClickListener { finish() }
@@ -169,6 +182,51 @@ class EditorActivity : AppCompatActivity() {
 
         buildTabBar()
         updateHistoryButtons()
+    }
+
+    // ---- state across recreation -------------------------------------------
+
+    /**
+     * A tablet can rotate on this screen, and the system can rebuild the activity at any
+     * time; without this the photo came back with every adjustment, crop and filter gone.
+     */
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        if (tool == Tool.CROP) cropFrac = cropView.getCropFraction()
+        outState.putInt(KEY_ROTATION, rotation)
+        outState.putBoolean(KEY_FLIPPED, flipped)
+        outState.putInt(KEY_FILTER, filterIndex)
+        outState.putFloat(KEY_STRENGTH, filterStrength)
+        outState.putFloatArray(KEY_ADJUST, adjust.copyOf())
+        outState.putFloat(KEY_CROP_LEFT, cropFrac.left)
+        outState.putFloat(KEY_CROP_TOP, cropFrac.top)
+        outState.putFloat(KEY_CROP_RIGHT, cropFrac.right)
+        outState.putFloat(KEY_CROP_BOTTOM, cropFrac.bottom)
+        outState.putBoolean(KEY_HAS_ASPECT, aspect != null)
+        outState.putFloat(KEY_ASPECT, aspect ?: 1f)
+        outState.putInt(KEY_TOOL, tool.ordinal)
+        outState.putInt(KEY_PARAM, param)
+    }
+
+    private fun restoreState(state: Bundle?) {
+        if (state == null || !state.containsKey(KEY_ROTATION)) return
+        rotation = state.getInt(KEY_ROTATION, 0)
+        flipped = state.getBoolean(KEY_FLIPPED, false)
+        filterIndex = state.getInt(KEY_FILTER, 0)
+        filterStrength = state.getFloat(KEY_STRENGTH, 100f)
+        state.getFloatArray(KEY_ADJUST)?.let { saved ->
+            saved.copyInto(adjust, 0, 0, minOf(saved.size, adjust.size))
+        }
+        cropFrac = RectF(
+            state.getFloat(KEY_CROP_LEFT, 0f),
+            state.getFloat(KEY_CROP_TOP, 0f),
+            state.getFloat(KEY_CROP_RIGHT, 1f),
+            state.getFloat(KEY_CROP_BOTTOM, 1f)
+        )
+        aspect = if (state.getBoolean(KEY_HAS_ASPECT, false)) state.getFloat(KEY_ASPECT, 1f) else null
+        param = state.getInt(KEY_PARAM, 0)
+        tool = Tool.entries.getOrElse(state.getInt(KEY_TOOL, Tool.ADJUST.ordinal)) { Tool.ADJUST }
+        restored = true
     }
 
     // ---- tools -------------------------------------------------------------
@@ -763,6 +821,19 @@ class EditorActivity : AppCompatActivity() {
 
     companion object {
         const val EXTRA_URI = "uri"
+        private const val KEY_ROTATION = "edit_rotation"
+        private const val KEY_FLIPPED = "edit_flipped"
+        private const val KEY_FILTER = "edit_filter"
+        private const val KEY_STRENGTH = "edit_strength"
+        private const val KEY_ADJUST = "edit_adjust"
+        private const val KEY_CROP_LEFT = "edit_crop_left"
+        private const val KEY_CROP_TOP = "edit_crop_top"
+        private const val KEY_CROP_RIGHT = "edit_crop_right"
+        private const val KEY_CROP_BOTTOM = "edit_crop_bottom"
+        private const val KEY_HAS_ASPECT = "edit_has_aspect"
+        private const val KEY_ASPECT = "edit_aspect"
+        private const val KEY_TOOL = "edit_tool"
+        private const val KEY_PARAM = "edit_param"
         private const val BRIGHTNESS = 0
         private const val EXPOSURE = 1
         private const val CONTRAST = 2

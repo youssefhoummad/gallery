@@ -75,10 +75,15 @@ class FrontCameraDetector(private val context: Context) {
         override fun onUpgrade(db: SQLiteDatabase, o: Int, n: Int) {}
     }
 
+    /** One helper for the process: a detector is built per library read, and each helper used to open its own connection. */
+    private fun helper(): Db = sharedDb ?: synchronized(sharedDbLock) {
+        sharedDb ?: Db(context.applicationContext).also { sharedDb = it }
+    }
+
     /** Media ids among [candidates] that were taken with the front camera. */
     fun frontIds(candidates: List<Long>): Set<Long> {
         if (!usable || candidates.isEmpty()) return emptySet()
-        val db = Db(context).writableDatabase
+        val db = helper().writableDatabase
         val key = sig.key + "|" + Build.MODEL
         val stored = db.rawQuery("SELECT v FROM meta WHERE k='sig'", null).use { if (it.moveToFirst()) it.getString(0) else null }
         if (stored != key) {
@@ -115,4 +120,10 @@ class FrontCameraDetector(private val context: Context) {
             )
         } ?: false
     } catch (_: Throwable) { false }
+
+    companion object {
+        @Volatile
+        private var sharedDb: Db? = null
+        private val sharedDbLock = Any()
+    }
 }
